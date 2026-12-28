@@ -1,0 +1,3 @@
+local.code-workspace
+ai-sandbox/*
+!ai-sandbox/.keep

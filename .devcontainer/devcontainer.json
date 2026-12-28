@@ -1,0 +1,33 @@
+{
+  "name": "AI Devbox (DeepSeek)",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "remoteUser": "vscode",
+  "workspaceFolder": "/workspaces/ai-devbox",
+  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/ai-devbox,type=bind,bind-propagation=rslave",
+  "mounts": [
+    "source=ai-devbox-claude-state,target=/home/vscode/.claude,type=volume",
+    "source=ai-devbox-cline-home,target=/home/vscode/.cline,type=volume",
+    "source=ai-devbox-vscode-server,target=/home/vscode/.vscode-server,type=volume"
+  ],
+  "containerEnv": {
+    "ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic",
+    // ANTHROPIC_AUTH_TOKEN is set via claudeCode.environmentVariables in Remote Settings (see README)
+    "ANTHROPIC_API_KEY": "",
+    "ANTHROPIC_MODEL": "deepseek-flash",
+    "ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-flash",
+    "ANTHROPIC_DEFAULT_OPUS_MODEL": "deepseek-v4-pro",
+    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-flash",
+    "CLAUDE_CODE_SUBAGENT_MODEL": "deepseek-flash"
+  },
+  "postCreateCommand": "bash /workspaces/ai-devbox/scripts/install-extensions.sh",
+  "customizations": {
+    "vscode": {
+      "settings": {
+        "claudeCode.disableLoginPrompt": true,
+        "http.proxySupport": "off"
+      }
+    }
+  }
+}
