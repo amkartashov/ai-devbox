@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Supersedes the state-volume layout in [0001](0001-dsh-sidecar-isolation.md), [0002](0002-rootless-podman-in-dsh.md), [0003](0003-passwordless-sudo-in-dsh.md), [0004](0004-remove-workbench-mount-from-dsh.md), and [0007](0007-use-clone-for-workbench-work.md).
+Accepted. Supersedes the state-volume layout in [0001](0001-dsh-sidecar-isolation.md), [0002](0002-rootless-podman-in-dsh.md), [0003](0003-passwordless-sudo-in-dsh.md), [0004](0004-remove-workbench-mount-from-dsh.md), and [0007](0007-use-clone-for-workbench-work.md). Amended by [0009](0009-per-project-git-identity.md): per-project Git identity files live under `/state/gitconfig`.
 
 ## Context
 

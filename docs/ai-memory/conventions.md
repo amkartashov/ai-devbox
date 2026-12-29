@@ -8,6 +8,7 @@
 - Services: `editor`, `dsh`. Containers: `ai-devbox-editor`, `ai-devbox-dsh`.
 - DSH state volume: `ai-devbox-dsh-state`, mounted at `/state`; the entrypoint symlinks `/home/vscode/.dsh`, `/home/vscode/.gitconfig`, and `/home/vscode/.local/share/containers` into it.
 - DSH home: `/home/vscode/.dsh` → `/state/.dsh`; Podman image store: `/home/vscode/.local/share/containers` → `/state/.local/share/containers`; Git identity: `/home/vscode/.gitconfig` → `/state/.gitconfig`.
+- Per-project DSH Git identity: `ai-attach` writes `/state/gitconfig/<name>` from the host project's `git -C user.name`/`user.email` and adds an `includeIf "gitdir:/home/vscode/projects/<name>/"` entry to DSH's `~/.gitconfig`.
 - Helper functions: `ai-attach`, `ai-detach`, `dsh-open`, `dsh-logs`; they live in `scripts/ai-repo.sh` and are sourced from the host shell.
 - Do not mount the main `ai-devbox` checkout in `dsh`; the workbench is reached through an attached clone under `/home/vscode/projects`. In `editor`, keep the repo at `/workspaces/ai-devbox` and never mount the sandbox over it.
 - The old `/workspaces/ai-sandbox` path is retired; update existing `local.code-workspace` entries to `/home/vscode/projects/...` manually.
@@ -35,6 +36,6 @@
 
 - `local.code-workspace` and `ai-sandbox/*` are ignored; never commit them.
 - Workbench work uses a clone under `ai-sandbox` (created with `--no-hardlinks`), not a linked worktree, so `.git` is inside the mount and DSH can commit. The clone's `origin` is the host checkout path, so DSH cannot push; sync commits into the main checkout from the host.
-- DSH uses its own global Git config at `/home/vscode/.gitconfig` (symlinked to `/state/.gitconfig` in the persisted `ai-devbox-dsh-state` volume); set `user.name`/`user.email` there, not in the clone, so host-side Git in the clone still inherits the host global config.
+- DSH Git identity is per attached project: `ai-attach` copies the host project's `user.name`/`user.email` (resolved with `git -C`) into `/state/gitconfig/<name>` and adds an `includeIf` entry to DSH's `~/.gitconfig`; do not set identity in the clone, so host-side Git still inherits the host global config. This requires the `dsh` container to be running. A DSH global `[user]` is only a fallback and can override the includes if added later.
 - Commit messages: short imperative subject; body explains what and why. Examples: `Cache apt and npm installs in Docker builds`, `Make ai-devbox read-only in the DSH container`.
 - Security-relevant changes should state the trust-boundary impact in the body.

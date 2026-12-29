@@ -69,6 +69,47 @@ _ai_workspace_update() {
   return 0
 }
 
+_ai_git_identity() {
+  local src="$1"
+  local name="$2"
+  local user_name user_email
+
+  user_name="$(git -C "$src" config --get user.name 2>/dev/null || true)"
+  user_email="$(git -C "$src" config --get user.email 2>/dev/null || true)"
+  if [ -z "$user_name" ] || [ -z "$user_email" ]; then
+    echo "Git user.name/user.email not set for $src; skipping DSH per-project identity." >&2
+    return 0
+  fi
+
+  if ! docker exec "$DSH_CONTAINER" true 2>/dev/null; then
+    echo "DSH container ($DSH_CONTAINER) is not running; skipping per-project Git identity. Re-run ai-attach after the dev container is running." >&2
+    return 0
+  fi
+  if ! docker exec "$DSH_CONTAINER" sh -c 'test -d /state && test -L /home/vscode/.gitconfig' 2>/dev/null; then
+    echo "DSH state volume is not ready in $DSH_CONTAINER; skipping per-project Git identity." >&2
+    return 0
+  fi
+
+  if ! docker exec "$DSH_CONTAINER" sh -c '
+    set -eu
+    sandbox="$1"
+    name="$2"
+    user_name="$3"
+    user_email="$4"
+    config="/state/gitconfig/$name"
+    mkdir -p /state/gitconfig
+    git config --file "$config" user.name "$user_name"
+    git config --file "$config" user.email "$user_email"
+    key="includeIf.gitdir:${sandbox}/${name}/.path"
+    git config --global --replace-all "$key" "$config"
+  ' sh "$AI_WORKSPACE_SANDBOX" "$name" "$user_name" "$user_email"; then
+    echo "Failed to configure DSH per-project Git identity for $name." >&2
+    return 1
+  fi
+
+  echo "Configured DSH Git identity for $name."
+}
+
 ai-attach() {
   if [ $# -lt 1 ]; then
     echo "Usage: ai-attach <path>" >&2
@@ -81,6 +122,20 @@ ai-attach() {
   local src="$(realpath "$1")"
   local name="$(basename "$src")"
   local target="$AI_DEVBOX_DIR/ai-sandbox/$name"
+  local target_real
+  target_real="$(realpath -m "$target")"
+  case "${target_real}/" in
+    "${src}/"*)
+      echo "Refusing to attach $src: target $target is inside the source. Run ai-attach from the main ai-devbox checkout." >&2
+      return 1
+      ;;
+  esac
+  case "${src}/" in
+    "${target_real}/"*)
+      echo "Refusing to attach $src: the source is inside target $target; this would create a recursive mount." >&2
+      return 1
+      ;;
+  esac
   mkdir -p "$target"
   if mountpoint -q "$target"; then
     echo "Already mounted: $name"
@@ -92,6 +147,7 @@ ai-attach() {
     echo "Mounted $src -> $target"
   fi
   _ai_workspace_update add "$name" || true
+  _ai_git_identity "$src" "$name" || true
 }
 
 ai-detach() {
@@ -103,7 +159,7 @@ ai-detach() {
   local target="$AI_DEVBOX_DIR/ai-sandbox/$name"
   if mountpoint -q "$target"; then
     if ! sudo umount "$target"; then
-      echo "Failed to unmount $target" >&2
+      echo "Failed to unmount $target (target is busy). Stop the dev container and close any DSH/VS Code session or host shell using it, then retry." >&2
       return 1
     fi
     rmdir "$target"

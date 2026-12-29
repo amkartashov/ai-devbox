@@ -16,7 +16,7 @@
 | repo root | `/workspaces/ai-devbox` (rw) | — (not mounted) |
 | `ai-sandbox/` | `/home/vscode/projects` (rw, `rslave`) | `/home/vscode/projects` (rw, `rslave`) |
 | VS Code state | volume `ai-devbox-vscode-server` → `/home/vscode/.vscode-server` | — |
-| DSH state | — | volume `ai-devbox-dsh-state` → `/state`; entrypoint symlinks `~/.dsh`, `~/.gitconfig`, and `~/.local/share/containers` into it |
+| DSH state | — | volume `ai-devbox-dsh-state` → `/state`; entrypoint symlinks `~/.dsh`, `~/.gitconfig`, and `~/.local/share/containers` into it; `/state/gitconfig/<name>` holds per-project Git identities |
 
 Target repositories are bind-mounted by the host helper at `ai-devbox/ai-sandbox/<name>`, so they appear in both `editor` and `dsh` at `/home/vscode/projects/<name>`. The path is under the `vscode` home directory so DSH's workspace picker can browse attached repos and `local.code-workspace` entries match DSH workspaces. The `rslave` propagation on `ai-sandbox` is what makes new binds visible without restarting containers. The path moved from `/workspaces/ai-sandbox` in [0005](decisions/0005-dsh-sandbox-mount-under-home.md) (dsh) and [0006](decisions/0006-same-sandbox-path-in-editor-and-dsh.md) (editor).
 
@@ -24,7 +24,7 @@ DSH sessions start in a workspace selected in the Web UI. For workbench work, ad
 
 ## Host helper (`scripts/ai-repo.sh`)
 
-- `ai-attach <path>` — `sudo mount --bind` the source directory into `ai-devbox/ai-sandbox/<basename>` and add `<name>` → `/home/vscode/projects/<name>` to `local.code-workspace`.
+- `ai-attach <path>` — `sudo mount --bind` the source directory into `ai-devbox/ai-sandbox/<basename>` and add `<name>` → `/home/vscode/projects/<name>` to `local.code-workspace`. When the `dsh` container is running, it also resolves the host project's `git -C user.name`/`user.email`, writes `/state/gitconfig/<basename>`, and adds an `includeIf` entry for `/home/vscode/projects/<basename>/` to DSH's `~/.gitconfig`.
 - `ai-detach <name>` — unmount, remove the now-empty directory, and remove the workspace entry.
 - `dsh-open` — open the URL from `~/.dsh/web-url.txt` in the DSH container.
 - `dsh-logs` — follow the DSH container logs.
@@ -44,10 +44,10 @@ The Compose service keeps Docker's default capabilities plus `SYS_ADMIN`, sets `
 ## Flows
 
 - **First run:** VS Code builds `editor` and `dsh` images, starts both services, and forwards port 3080.
-- **Attach:** host bind mount plus workspace entry; reload VS Code to add the folder; both containers see the same directory at `/home/vscode/projects/<name>` through `rslave` propagation.
+- **Attach:** host bind mount, workspace entry, and per-project DSH Git identity when the `dsh` container is running; reload VS Code to add the folder; both containers see the same directory at `/home/vscode/projects/<name>` through `rslave` propagation.
 - **Workspaces:** DSH sessions start in the workspace selected in the Web UI (for example a target repo or the attached clone `/home/vscode/projects/ai-devbox-work`); `/workspaces/ai-devbox` is not mounted.
 - **Container builds:** DSH runs `podman build`/`podman run` against paths under `/home/vscode/projects` (target repos and attached clones); images live in the `ai-devbox-dsh-state` volume at `/state/.local/share/containers` (vfs storage driver; builds use chroot isolation by default).
-- **Working on the workbench:** the main checkout is not mounted; DSH edits an attached clone under `/home/vscode/projects` and can commit there; a human syncs the clone's commits into the main checkout on the host. DSH's Git identity is its own global config at `/home/vscode/.gitconfig` (symlinked to `/state/.gitconfig`), leaving the clone's config host-inherited.
+- **Working on the workbench:** the main checkout is not mounted; DSH edits an attached clone under `/home/vscode/projects` and can commit there; a human syncs the clone's commits into the main checkout on the host. DSH's per-project Git identities come from `/state/gitconfig/<name>` via `includeIf` entries written by `ai-attach`, leaving the clone's config host-inherited.
 - **Security boundary:** DSH is intentionally outside the VS Code Server/IPC trust domain; see [decisions/0001-dsh-sidecar-isolation.md](decisions/0001-dsh-sidecar-isolation.md), [decisions/0002-rootless-podman-in-dsh.md](decisions/0002-rootless-podman-in-dsh.md), [decisions/0003-passwordless-sudo-in-dsh.md](decisions/0003-passwordless-sudo-in-dsh.md), and [decisions/0004-remove-workbench-mount-from-dsh.md](decisions/0004-remove-workbench-mount-from-dsh.md).
 
 ## See also

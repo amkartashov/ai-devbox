@@ -81,7 +81,7 @@ ai-attach ~/code/your-project
 code ~/ai-devbox/local.code-workspace
 ```
 
-`ai-attach` bind-mounts the project and adds it to `local.code-workspace`; reload the VS Code window if it is already open.
+`ai-attach` bind-mounts the project and adds it to `local.code-workspace`; reload the VS Code window if it is already open. Its per-project DSH Git identity step needs the `dsh` container to be running, so on the first run re-run `ai-attach <path>` after the dev container starts.
 
 When VS Code opens:
 
@@ -112,6 +112,8 @@ When VS Code opens:
 
 > `ai-attach` and `ai-detach` update `local.code-workspace`; reload the VS Code window to apply the change. The workspace update needs `python3` or `jq` on the host.
 
+> `ai-attach` also copies the project's effective host `user.name`/`user.email` (via `git -C`) into DSH at `/state/gitconfig/<repo-name>` and adds an `includeIf "gitdir:/home/vscode/projects/<repo-name>/"` entry to DSH's `~/.gitconfig`. This requires the `dsh` container to be running; otherwise it warns and skips the identity step.
+
 > **Path change:** both containers now mount the sandbox at `/home/vscode/projects`. Rebuild/recreate the dev container after pulling this change to apply the new mounts. Update existing `/workspaces/ai-sandbox/<name>` entries in `local.code-workspace` to `/home/vscode/projects/<name>` manually and reload VS Code; DSH workspaces that still point at `/workspaces/ai-sandbox/...` must be re-added under `/home/vscode/projects/...`.
 
 > **Note:** Linux `--bind` mounts reset when WSL2 restarts (`wsl --shutdown` or Windows reboot). Re-run `ai-attach <path>` after a reboot. Both containers mount the sandbox at `/home/vscode/projects/` with `rslave` propagation, so newly attached repositories are visible without restarting them; if one still does not appear, restart the dev container.
@@ -137,7 +139,7 @@ For rootless Podman, the service keeps Docker's default capabilities plus `SYS_A
   docker exec -it ai-devbox-dsh sh -c 'cd /home/vscode/projects/my-service && dsh --profile headless "summarize this repo"'
   ```
 
-> **State volume:** DSH state lives in the single `ai-devbox-dsh-state` volume mounted at `/state`; the entrypoint symlinks `~/.dsh`, `~/.gitconfig`, and `~/.local/share/containers` into it. Existing `ai-devbox-dsh-home`/`ai-devbox-dsh-podman` data is not migrated automatically; see [decision 0008](docs/ai-memory/decisions/0008-single-state-volume.md) for the manual copy commands. Only the `.dsh` data is needed to preserve sessions and credentials.
+> **State volume:** DSH state lives in the single `ai-devbox-dsh-state` volume mounted at `/state`; the entrypoint symlinks `~/.dsh`, `~/.gitconfig`, and `~/.local/share/containers` into it. `ai-attach` stores per-project Git identity files under `/state/gitconfig/`. Existing `ai-devbox-dsh-home`/`ai-devbox-dsh-podman` data is not migrated automatically; see [decision 0008](docs/ai-memory/decisions/0008-single-state-volume.md) for the manual copy commands. Only the `.dsh` data is needed to preserve sessions and credentials.
 
 ### Container builds (`podman`)
 
@@ -211,14 +213,9 @@ ai-attach ../ai-devbox-work
 
 `--no-hardlinks` keeps the clone's object store independent of the main repository's `.git`. If `../ai-devbox-work` already exists (for example from the old linked-worktree setup), sync any changes and remove it first. Commit any pending workbench changes on `main` before cloning if you want them in the clone.
 
-Don't set `user.name`/`user.email` in the clone: clone-local config would override your host global Git identity for that clone. Instead, set an identity for DSH in its own global config. The `dsh` entrypoint symlinks `/home/vscode/.gitconfig` to `/state/.gitconfig` in the persisted `ai-devbox-dsh-state` volume:
+Don't set `user.name`/`user.email` in the clone: clone-local config would override your host global Git identity for that clone. `ai-attach` configures a per-project DSH identity instead: it resolves the project's effective `user.name`/`user.email` on the host with `git -C`, writes them to `/state/gitconfig/<repo-name>`, and adds an `includeIf "gitdir:/home/vscode/projects/<repo-name>/"` entry to DSH's `~/.gitconfig` (symlinked to `/state/.gitconfig`). The clone's Git config stays clean, so host-side Git in the clone still inherits the host global config, and both the per-project files and includeIf entries live in the persisted `ai-devbox-dsh-state` volume.
 
-```bash
-docker exec -it ai-devbox-dsh git config --global user.name "Your Name"
-docker exec -it ai-devbox-dsh git config --global user.email "you@example.com"
-```
-
-The clone's Git config stays clean, so host-side Git in the clone still inherits your host global config, and the DSH identity survives dev container rebuilds. Rebuild/recreate the dev container after pulling this change to pick up the new entrypoint and state volume setup.
+The identity step requires the `dsh` container to be running when you run `ai-attach`; if it isn't, `ai-attach` warns and skips it. Re-run `ai-attach <path>` after the dev container is up. Rebuild/recreate the dev container after pulling this change to pick up the entrypoint and state-volume setup.
 
 `ai-attach` mounts it at `/home/vscode/projects/ai-devbox-work` and adds it to `local.code-workspace`; reload VS Code if it is open. In the DSH Web UI, add `/home/vscode/projects/ai-devbox-work` as a workspace (or point an existing workspace at it) and start a new session there. The original `ai-devbox` checkout (`main`) is not visible to DSH.
 
@@ -261,6 +258,8 @@ git cherry-pick <commit>
 ### Clean up
 
 After syncing, detach the clone and remove its directory if you no longer need it (run these from the `ai-devbox` checkout):
+
+The dev container keeps the sandbox mounted while it runs, so stop it (and close any DSH/VS Code session or host shell using the clone) before running `ai-detach`; otherwise `umount` reports `target is busy`. The per-project Git identity created by `ai-attach` (`/state/gitconfig/ai-devbox-work` and its `includeIf` entry) is not removed by `ai-detach`.
 
 ```bash
 ai-detach ai-devbox-work

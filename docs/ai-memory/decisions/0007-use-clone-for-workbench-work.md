@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Supersedes the linked-worktree instructions in [0004](0004-remove-workbench-mount-from-dsh.md).
+Accepted. Supersedes the linked-worktree instructions in [0004](0004-remove-workbench-mount-from-dsh.md). The Git identity handling is extended by [0009](0009-per-project-git-identity.md).
 
 ## Context
 
