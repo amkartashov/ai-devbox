@@ -31,4 +31,4 @@ When pausing work for another developer, leave a short note in the change descri
 
 ## Maintaining this repository with DSH
 
-Use the separate-worktree workflow in the README ("Working on `ai-devbox` with DSH"): the main checkout is read-only in the `dsh` container, and commits happen on the host.
+Use the separate-worktree workflow in the README ("Working on `ai-devbox` with DSH"): the main checkout is not mounted in the `dsh` container; attach the worktree under `/workspaces/ai-sandbox`, use it as the DSH workspace, and commit on the host.

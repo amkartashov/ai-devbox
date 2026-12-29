@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. The capability and seccomp settings were amended by [0002](0002-rootless-podman-in-dsh.md) to support rootless Podman; the isolation boundary (no VS Code Server/IPC, repo read-only, no host Docker socket) still holds.
+Accepted. The capability and seccomp settings were amended by [0002](0002-rootless-podman-in-dsh.md); the no-sudo restriction was removed by [0003](0003-passwordless-sudo-in-dsh.md); the read-only workbench mount was removed by [0004](0004-remove-workbench-mount-from-dsh.md). The isolation boundary (no VS Code Server/IPC, no host Docker socket) still holds.
 
 ## Context
 

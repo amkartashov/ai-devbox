@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted; runtime validated inside the built `dsh` container.
+Accepted; runtime validated inside the built `dsh` container. Amended by [0003](0003-passwordless-sudo-in-dsh.md) (sudo added) and [0004](0004-remove-workbench-mount-from-dsh.md) (main checkout mount removed).
 
 ## Context
 
@@ -28,7 +28,7 @@ Rootless Podman needs user namespaces, mount operations, `/dev/fuse` for `fuse-o
 - `/sys/fs/cgroup` is read-only, so cgroup limits may be unavailable; Docker and Buildah differ on BuildKit-only features.
 - Builds use chroot isolation by default (less isolation than the OCI runtime); use `podman build --isolation=rootless --network=host` when OCI isolation is needed.
 - The storage driver is `vfs`, so image storage is larger than with overlay.
-- The workbench repo stays read-only in `dsh`; host-side helper scripts remain protected.
+- The main workbench checkout is not mounted in `dsh` (0004).
 - Rebuilding the workbench's own dev container still requires host Docker Desktop.
 
 ## Validation

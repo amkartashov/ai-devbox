@@ -10,9 +10,10 @@ This repository is `ai-devbox`, a workbench for running DeepSeek Harness (DSH) a
 
 ## Working rules
 
-- The main checkout is mounted read-only in the `dsh` container. When working from DSH, edit the attached worktree under `/workspaces/ai-sandbox/`; commits are done manually on the host (see README, "Working on `ai-devbox` with DSH").
-- Target repositories under `/workspaces/ai-sandbox/` are writable; this repository is not, from DSH.
-- Preserve the security boundaries in the README. The `dsh` service must not gain a VS Code Server, IPC sockets, `privileged: true`, or a host Docker socket. Rootless Podman deliberately needs `SYS_ADMIN`, Docker's default capabilities, `seccomp=unconfined`, `/dev/fuse`, and `/dev/net/tun`; keep that exception narrow. Do not add Claude Code, Cline, or other AI VS Code extensions.
+- The main checkout is not mounted in the `dsh` container. When working from DSH, edit the attached worktree under `/workspaces/ai-sandbox/` and use that path as the DSH workspace; commits are done manually on the host (see README, "Working on `ai-devbox` with DSH").
+- The workbench is only reachable through an attached worktree under `/workspaces/ai-sandbox/`; target repositories there are writable. The main `ai-devbox` checkout is not mounted.
+- Preserve the security boundaries in the README. The `dsh` service must not gain a VS Code Server, IPC sockets, `privileged: true`, or a host Docker socket, and must not mount the main `ai-devbox` checkout. Rootless Podman deliberately needs `SYS_ADMIN`, Docker's default capabilities, `seccomp=unconfined`, `/dev/fuse`, and `/dev/net/tun`; passwordless sudo is intentionally enabled for container-local installs. Keep those exceptions narrow. Do not add Claude Code, Cline, or other AI VS Code extensions.
+- The `vscode` user has passwordless sudo for container-local package installs. Installs are lost when the dev container is rebuilt; add persistent tools to the DSH Dockerfile (in the worktree). Do not use sudo to reach host-side files; the main checkout is not mounted.
 - Host helpers (`scripts/ai-repo.sh`, `scripts/ai-workspace.py`) and the mount layout in `.devcontainer/compose.yaml` must stay consistent with the paths in the README (`/workspaces/ai-devbox`, `/workspaces/ai-sandbox`).
 - `container_name` values are part of the interface: `scripts/ai-repo.sh` and the README commands reference `ai-devbox-dsh`; `editor` is `ai-devbox-editor`.
 - Use `local.code-workspace` for personal workspace configuration; never commit it.

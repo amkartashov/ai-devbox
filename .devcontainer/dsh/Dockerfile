@@ -26,6 +26,7 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         python3 \
         ripgrep \
         slirp4netns \
+        sudo \
         tree \
         uidmap \
     && ln -sf "$(command -v fdfind)" /usr/local/bin/fd
@@ -63,16 +64,25 @@ RUN if id -u node >/dev/null 2>&1; then \
         /home/vscode/.dsh \
         /home/vscode/.local/share/containers \
         /run/user/1000 \
-        /workspaces/ai-devbox \
         /workspaces/ai-sandbox \
-    && chown -R 1000:1000 /home/vscode /run/user/1000 /workspaces/ai-devbox /workspaces/ai-sandbox
+    && chown -R 1000:1000 /home/vscode /run/user/1000 /workspaces/ai-sandbox
 
-# Rootless Podman needs newuidmap/newgidmap and can use fusermount3. Drop
-# setuid from the other helpers so they cannot exercise the capability
-# bounding set now that no-new-privileges is off.
+# The agent may install software inside the container with sudo. These changes
+# are lost when the dev container is rebuilt.
+RUN install -d -m 0750 /etc/sudoers.d \
+    && printf 'vscode ALL=(ALL:ALL) NOPASSWD:ALL\n' > /etc/sudoers.d/vscode \
+    && chown root:root /etc/sudoers.d/vscode \
+    && chmod 0440 /etc/sudoers.d/vscode \
+    && visudo -cf /etc/sudoers.d/vscode
+
+# Rootless Podman needs newuidmap/newgidmap and can use fusermount3; sudo is
+# needed for the vscode user. Drop setuid from the other helpers so they
+# cannot exercise the capability bounding set now that no-new-privileges is
+# off.
 RUN find / -xdev -perm -4000 -type f \
         ! -name newuidmap ! -name newgidmap \
         ! -name fusermount ! -name fusermount3 \
+        ! -name sudo ! -name sudoedit \
         -exec chmod u-s {} +
 
 COPY entrypoint.sh /usr/local/bin/dsh-entrypoint

@@ -26,7 +26,7 @@ services:
     container_name: ai-devbox-dsh
     restart: unless-stopped
     init: true
-    working_dir: /workspaces/ai-devbox
+    working_dir: /workspaces/ai-sandbox
     environment:
       HOME: /home/vscode
       DSH_HOME: /home/vscode/.dsh
@@ -46,16 +46,13 @@ services:
         source: ai-devbox-dsh-podman
         target: /home/vscode/.local/share/containers
       - type: bind
-        source: ..
-        target: /workspaces/ai-devbox
-        read_only: true
-      - type: bind
         source: ../ai-sandbox
         target: /workspaces/ai-sandbox
         bind:
           propagation: rslave
     # Rootless Podman needs user namespaces, FUSE, and user-mode networking.
-    # It runs as the unprivileged vscode user; no host Docker socket is exposed.
+    # Podman and DSH start as vscode (sudo is available); no privileged mode
+    # or host Docker socket is exposed.
     devices:
       - /dev/fuse
       - /dev/net/tun
