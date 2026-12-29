@@ -12,12 +12,6 @@ services:
         bind:
           propagation: rslave
       - type: volume
-        source: ai-devbox-claude-state
-        target: /home/vscode/.claude
-      - type: volume
-        source: ai-devbox-cline-home
-        target: /home/vscode/.cline
-      - type: volume
         source: ai-devbox-vscode-server
         target: /home/vscode/.vscode-server
 
@@ -52,10 +46,6 @@ services:
       - no-new-privileges:true
 
 volumes:
-  ai-devbox-claude-state:
-    name: ai-devbox-claude-state
-  ai-devbox-cline-home:
-    name: ai-devbox-cline-home
   ai-devbox-vscode-server:
     name: ai-devbox-vscode-server
   ai-devbox-dsh-home:

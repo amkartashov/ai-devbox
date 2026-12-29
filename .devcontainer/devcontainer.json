@@ -15,16 +15,6 @@
       "version": "24"
     }
   },
-  "containerEnv": {
-    "ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic",
-    // ANTHROPIC_AUTH_TOKEN is set via claudeCode.environmentVariables in Remote Settings (see README)
-    "ANTHROPIC_API_KEY": "",
-    "ANTHROPIC_MODEL": "deepseek-flash",
-    "ANTHROPIC_DEFAULT_SONNET_MODEL": "deepseek-flash",
-    "ANTHROPIC_DEFAULT_OPUS_MODEL": "deepseek-v4-pro",
-    "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-flash",
-    "CLAUDE_CODE_SUBAGENT_MODEL": "deepseek-flash"
-  },
   "postStartCommand": "bash /workspaces/ai-devbox/scripts/devcontainer/postStart.sh",
   "postAttachCommand": "bash /workspaces/ai-devbox/scripts/devcontainer/postAttach.sh",
   // dsh is a sidecar in compose.yaml and gets no VS Code Server; only its web port is forwarded.
@@ -41,7 +31,6 @@
   "customizations": {
     "vscode": {
       "settings": {
-        "claudeCode.disableLoginPrompt": true,
         "http.proxySupport": "off"
       }
     }

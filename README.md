@@ -1,6 +1,8 @@
 # ai-devbox
 
-Workbench for running AI coding agents (**Claude Code**, **Cline**, **DeepSeek Harness**) against local repositories via `--bind` mounts, without polluting target repos. **DeepSeek Harness runs as the `dsh` sidecar service in the dev container's Compose project, with no VS Code Server**, so it has no access to VS Code's host IPC bridge. Claude Code and Cline run as VS Code extensions and remain in the editor container — see [Security model](#security-model).
+Workbench for running **DeepSeek Harness** against local repositories via `--bind` mounts, without polluting target repos. DSH runs as the `dsh` sidecar service in the dev container's Compose project, with no VS Code Server, so it has no access to VS Code's host IPC bridge.
+
+> **Warning:** Do not install or run Claude Code, Cline, or other AI coding extensions in the `editor` container if you rely on host isolation. They execute inside that container's extension host with shell access and can use VS Code's host bridge to act on your host machine; VS Code's Dev Containers/Remote model is not a host-isolation boundary. AI VS Code extensions are deliberately not installed by this setup; if you previously installed them, uninstall them from VS Code. Use the isolated `dsh` sidecar instead. See [microsoft/vscode-remote-release#11446](https://github.com/microsoft/vscode-remote-release/issues/11446), [The Red Guild's research](https://blog.theredguild.org/leveraging-vscode-internals-to-escape-containers/), and [Daniel Demmel's write-up](https://www.danieldemmel.me/blog/coding-agents-in-secured-vscode-dev-containers).
 
 ## Why `ai-devbox`?
 
@@ -8,7 +10,7 @@ Workbench for running AI coding agents (**Claude Code**, **Cline**, **DeepSeek H
 * **Scoped repo exposure:** The `dsh` container sees the `ai-devbox` repo and directories mounted under `ai-sandbox/`; your host home directory, SSH keys, and unrelated repositories stay outside the containers.
 * **Zero pollution of target repositories:** Work on Java, Terraform, Rust, or any other project without adding `.devcontainer/` or agent config files to their Git trees.
 * **Live multi-repo workflow (WSL2):** Attach or detach projects on the fly using `mount --bind` without rebuilding the container.
-* **Persistent agent state:** Named Docker volumes preserve Claude Code, Cline, and DeepSeek Harness settings, history, and authentication across container rebuilds.
+* **Persistent agent state:** Named Docker volumes preserve DeepSeek Harness settings, history, and authentication across container rebuilds.
 
 ---
 
@@ -27,7 +29,6 @@ ai-devbox/
 │   └── .keep
 ├── scripts/
 │   ├── ai-repo.sh
-│   ├── install-extensions.sh
 │   └── devcontainer/
 │       ├── postStart.sh
 │       └── postAttach.sh
@@ -44,7 +45,7 @@ ai-devbox/
 * **Docker Desktop** with WSL2 integration enabled
 * **Docker Compose v2** (bundled with Docker Desktop)
 * **VS Code** with the Dev Containers extension (`ms-vscode-remote.remote-containers`)
-* API key for your chosen provider (e.g., `DEEPSEEK_API_KEY` or `RU_OPENROUTER_API_KEY`)
+* DeepSeek API key (configured in the DSH Web UI)
 
 ---
 
@@ -58,12 +59,11 @@ cd ~/ai-devbox
 cp workspace.code-workspace.example local.code-workspace
 ```
 
-### 2. Configure host environment variables
+### 2. Configure host helper functions
 
-Add your API key and helper functions to `~/.bashrc` (or `~/.zshrc`):
+Add the helper functions to `~/.bashrc` (or `~/.zshrc`):
 
 ```bash
-export DEEPSEEK_API_KEY="sk-your-deepseek-key"
 source "$HOME/ai-devbox/scripts/ai-repo.sh"
 ```
 
@@ -127,32 +127,6 @@ DSH runs as the `dsh` service in the dev container Compose project. It has no VS
   docker exec -it ai-devbox-dsh dsh --profile headless "summarize this repo"
   ```
 
-### VS Code extensions (Claude Code, Cline)
-
-Both extensions are installed from Open VSX automatically when VS Code attaches. They run in the VS Code container's extension host and are **not** isolated from the host bridge; see [Security model](#security-model).
-
-#### Cline (`saoudrizwan.claude-dev`)
-
-Configured once via the Cline sidebar (persisted in the `ai-devbox-cline-home` volume):
-
-1. Open **Cline → Settings**.
-2. Set **API Provider** to `DeepSeek` and enter your API key.
-3. Enable **Use different models for Plan and Act modes**:
-   * **Plan Mode:** `deepseek-v4-pro`
-   * **Act Mode:** `deepseek-flash`
-
-#### Claude Code (`anthropic.claude-code`)
-
-Endpoint and model defaults are set through `containerEnv` in `.devcontainer/devcontainer.json`. The auth token is configured separately in VS Code via **Preferences: Open Remote Settings (JSON)** (persisted in the `ai-devbox-vscode-server` volume):
-
-```json
-"claudeCode.environmentVariables": [
-  { "name": "ANTHROPIC_AUTH_TOKEN", "value": "sk-your-deepseek-key" }
-]
-```
-
-* Open the **Claude Code** sidebar and run `/status` to verify the active endpoint (`ANTHROPIC_BASE_URL`) and model mappings.
-
 ---
 
 ## Security model
@@ -161,19 +135,4 @@ VS Code's remote/Dev Containers model is not a security boundary. The VS Code Se
 
 This repo removes DSH from that trust domain: the `dsh` service has no VS Code Server, IPC sockets, or host bridge. It mounts the `ai-devbox` repo and `ai-sandbox/`, so it can edit the workbench configuration (including `.devcontainer/`) as well as target repositories; that is a deliberate tradeoff so the agent can help maintain the workbench. Remove the repo bind mount from the `dsh` service if you want to keep it out of the workbench. It still has network access (needed for model APIs) and read-write access to the mounted repositories; it is not a VM.
 
-Cline and Claude Code are VS Code extensions, so they execute inside the VS Code container and remain within that bridge's trust boundary. If they must be isolated too, run the whole VS Code client and server inside a dedicated VM (or a web-only IDE) instead of connecting desktop VS Code to the container.
-
----
-
-## Switching Providers
-
-To switch between **Direct DeepSeek** and **OpenRouter / `ru-openrouter.ru`**, update `containerEnv` in `.devcontainer/devcontainer.json` and `claudeCode.environmentVariables` in Remote Settings, then run **Dev Containers: Rebuild Container**:
-
-DSH is configured independently in its own container via **Settings → Models**.
-
-| Provider | `ANTHROPIC_BASE_URL` | `ANTHROPIC_AUTH_TOKEN` | Typical Model Slugs |
-| :--- | :--- | :--- | :--- |
-| **Direct DeepSeek** | `https://api.deepseek.com/anthropic` | `${localEnv:DEEPSEEK_API_KEY}` | `deepseek-flash`, `deepseek-v4-pro` |
-| **`ru-openrouter.ru`** | `https://ru-openrouter.ru` | `${localEnv:RU_OPENROUTER_API_KEY}` | `anthropic/claude-sonnet-4.6`, `anthropic/claude-opus-5.6` |
-
-*(Always keep `"ANTHROPIC_API_KEY": ""` in `containerEnv` so Claude Code does not send conflicting authentication headers.)*
+AI VS Code extensions such as Claude Code and Cline are deliberately not installed by this repo. If you install them, they execute inside the editor container and remain inside that host bridge's trust boundary; see the warning at the top of this README.

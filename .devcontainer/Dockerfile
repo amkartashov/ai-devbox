@@ -11,5 +11,5 @@ RUN apt-get update && export DEBIAN_FRONTEND=noninteractive \
     && ln -s $(which fdfind) /usr/local/bin/fd \
     && apt-get clean && rm -rf /var/lib/apt/lists/*
 
-RUN mkdir -p /home/vscode/.claude /home/vscode/.cline /home/vscode/.vscode-server \
-    && chown -R vscode:vscode /home/vscode/.claude /home/vscode/.cline /home/vscode/.vscode-server
+RUN mkdir -p /home/vscode/.vscode-server \
+    && chown -R vscode:vscode /home/vscode/.vscode-server
