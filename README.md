@@ -6,8 +6,8 @@ Workbench for running **DeepSeek Harness** against local repositories via `--bin
 
 ## Why `ai-devbox`?
 
-* **Separate AI runtime:** DSH runs as the `dsh` service, a minimal container with no VS Code Server, no IPC sockets, and no sudo. It mounts the target repos and the `ai-devbox` repo itself so the agent can help maintain the workbench.
-* **Scoped repo exposure:** The `dsh` container sees the `ai-devbox` repo and directories mounted under `/workspaces/ai-sandbox/`; your host home directory, SSH keys, and unrelated repositories stay outside the containers.
+* **Separate AI runtime:** DSH runs as the `dsh` service, a minimal container with no VS Code Server, no IPC sockets, and no sudo. It mounts the target repos and the `ai-devbox` repo itself read-only, so the agent can read the workbench but cannot modify host-side scripts such as `ai-attach`/`ai-detach`.
+* **Scoped repo exposure:** The `dsh` container sees the `ai-devbox` repo read-only and the writable repositories mounted under `/workspaces/ai-sandbox/`; your host home directory, SSH keys, and unrelated repositories stay outside the containers.
 * **Zero pollution of target repositories:** Work on Java, Terraform, Rust, or any other project without adding `.devcontainer/` or agent config files to their Git trees.
 * **Live multi-repo workflow (WSL2):** Attach or detach projects on the fly using `mount --bind` without rebuilding the container.
 * **Persistent agent state:** Named Docker volumes preserve DeepSeek Harness settings, history, and authentication across container rebuilds.
@@ -121,7 +121,7 @@ When VS Code opens:
 
 ### DeepSeek Harness (`dsh`) — isolated sidecar
 
-DSH runs as the `dsh` service in the dev container Compose project. It has no VS Code Server or IPC sockets, has no sudo, drops all capabilities, and sets `no-new-privileges`. It mounts the `ai-devbox` repo (so the agent can work on the workbench), `/workspaces/ai-sandbox/`, and the `ai-devbox-dsh-home` volume.
+DSH runs as the `dsh` service in the dev container Compose project. It has no VS Code Server or IPC sockets, has no sudo, drops all capabilities, and sets `no-new-privileges`. It mounts the `ai-devbox` repo **read-only**, `/workspaces/ai-sandbox/` read-write, and the `ai-devbox-dsh-home` volume.
 
 * **Start/stop:** It starts and stops with the dev container; VS Code forwards `dsh:3080` and opens `http://localhost:3080` once per session.
 * **Web UI:** configure your DeepSeek API key in **Settings → Models**. The key is stored in `~/.dsh/.credentials.yaml` in the `ai-devbox-dsh-home` volume. The launch URL is also written to `~/.dsh/web-url.txt` inside the container (`dsh-open` reads it).
@@ -138,6 +138,6 @@ DSH runs as the `dsh` service in the dev container Compose project. It has no VS
 
 VS Code's remote/Dev Containers model is not a security boundary. The VS Code Server in the editor container can ask your desktop client to open files or URLs, open local terminals, and use forwarded credentials; the `vscode-*.sock` and `vscode-remote-containers-ipc-*.sock` sockets are part of that bridge. See [issue #11446](https://github.com/microsoft/vscode-remote-release/issues/11446) and [The Red Guild's research](https://blog.theredguild.org/leveraging-vscode-internals-to-escape-containers/).
 
-This repo removes DSH from that trust domain: the `dsh` service has no VS Code Server, IPC sockets, or host bridge. It mounts the `ai-devbox` repo and `/workspaces/ai-sandbox/`, so it can edit the workbench configuration (including `.devcontainer/`) as well as target repositories; that is a deliberate tradeoff so the agent can help maintain the workbench. Remove the repo bind mount from the `dsh` service if you want to keep it out of the workbench. It still has network access (needed for model APIs) and read-write access to the mounted repositories; it is not a VM.
+This repo removes DSH from that trust domain: the `dsh` service has no VS Code Server, IPC sockets, or host bridge. The `ai-devbox` repo is mounted read-only in the `dsh` container, so the agent cannot modify host-side scripts (`ai-attach`/`ai-detach`), `local.code-workspace`, or `.devcontainer/`. Target repositories mounted under `/workspaces/ai-sandbox/` remain read-write so the agent can do its work. The service still has network access (needed for model APIs); it is not a VM.
 
 AI VS Code extensions such as Claude Code and Cline are deliberately not installed by this repo. If you install them, they execute inside the editor container and remain inside that host bridge's trust boundary; see the warning at the top of this README.

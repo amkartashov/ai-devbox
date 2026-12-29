@@ -40,6 +40,7 @@ services:
       - type: bind
         source: ..
         target: /workspaces/ai-devbox
+        read_only: true
       - type: bind
         source: ../ai-sandbox
         target: /workspaces/ai-sandbox
