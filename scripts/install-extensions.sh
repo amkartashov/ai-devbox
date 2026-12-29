@@ -1,6 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
+TMP_VSIX=""
+cleanup() {
+  if [ -n "${TMP_VSIX:-}" ]; then
+    rm -f "$TMP_VSIX"
+  fi
+}
+trap cleanup EXIT
+
 install_from_openvsx() {
   local ext_id="$1"
   local target_platform="${2:-}"
@@ -22,17 +30,22 @@ install_from_openvsx() {
   fi
 
   local download_url
-  download_url=$(curl -fsSL "${base}${api_path}" | jq -r '.files.download')
+  download_url=$(curl -fsSL --retry 3 --retry-delay 2 "${base}${api_path}" | jq -r '.files.download')
 
   if [ -z "$download_url" ] || [ "$download_url" = "null" ]; then
     echo "Failed to resolve Open VSX download URL for ${ext_id}" >&2
     return 1
   fi
 
-  local tmp_vsix="/tmp/${ext_id}.vsix"
-  curl -fsSL "$download_url" -o "$tmp_vsix"
-  code --install-extension "$tmp_vsix" --force
-  rm -f "$tmp_vsix"
+  TMP_VSIX="$(mktemp --suffix=.vsix)"
+  curl -fsSL --retry 3 --retry-delay 2 "$download_url" -o "$TMP_VSIX"
+  if [ ! -s "$TMP_VSIX" ]; then
+    echo "Downloaded VSIX is empty: ${ext_id}" >&2
+    return 1
+  fi
+  code --install-extension "$TMP_VSIX" --force
+  rm -f "$TMP_VSIX"
+  TMP_VSIX=""
 }
 
 install_from_openvsx "saoudrizwan.claude-dev"

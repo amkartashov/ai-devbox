@@ -96,7 +96,7 @@ When VS Code opens:
 
 ### Cline (`saoudrizwan.claude-dev`)
 
-Configured once via the Cline sidebar (persisted in the `ai-devbox-cline-state` volume):
+Configured once via the Cline sidebar (persisted in the `ai-devbox-cline-home` volume):
 
 1. Open **Cline → Settings**.
 2. Set **API Provider** to `DeepSeek` and enter your API key.
