@@ -10,9 +10,10 @@ services:
       - type: bind
         source: ..
         target: /workspaces/ai-devbox
+      # Keep the sandbox at the same path as dsh so workspace entries match.
       - type: bind
         source: ../ai-sandbox
-        target: /workspaces/ai-sandbox
+        target: /home/vscode/projects
         bind:
           propagation: rslave
       - type: volume
@@ -26,7 +27,7 @@ services:
     container_name: ai-devbox-dsh
     restart: unless-stopped
     init: true
-    working_dir: /workspaces/ai-sandbox
+    working_dir: /home/vscode/projects
     environment:
       HOME: /home/vscode
       DSH_HOME: /home/vscode/.dsh
@@ -45,9 +46,11 @@ services:
       - type: volume
         source: ai-devbox-dsh-podman
         target: /home/vscode/.local/share/containers
+      # Keep the sandbox under the vscode home directory so DSH's workspace
+      # picker (which starts in /home/vscode) can browse attached repos.
       - type: bind
         source: ../ai-sandbox
-        target: /workspaces/ai-sandbox
+        target: /home/vscode/projects
         bind:
           propagation: rslave
     # Rootless Podman needs user namespaces, FUSE, and user-mode networking.

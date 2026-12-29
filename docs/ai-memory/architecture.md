@@ -5,7 +5,7 @@
 `.devcontainer/compose.yaml` defines two services in the Dev Containers Compose project:
 
 - `editor` (`container_name: ai-devbox-editor`) — VS Code Server and the developer's terminal. Mounts the repo and sandbox, plus the `ai-devbox-vscode-server` volume.
-- `dsh` (`container_name: ai-devbox-dsh`) — DeepSeek Harness Web UI on port 3080. No VS Code Server, no IPC sockets. Runs as `vscode`, which has passwordless sudo; rootless Podman requires Docker's default capabilities plus `SYS_ADMIN`, `seccomp=unconfined`, `/dev/fuse`, `/dev/net/tun`, and disabling `no-new-privileges`. Setuid is retained for `sudo`, `newuidmap`, `newgidmap`, and `fusermount3`, and stripped from other helpers. Mounts only the sandbox read-write and the `ai-devbox-dsh-home` and `ai-devbox-dsh-podman` volumes; the `ai-devbox` checkout is not mounted. Its working directory is `/workspaces/ai-sandbox`.
+- `dsh` (`container_name: ai-devbox-dsh`) — DeepSeek Harness Web UI on port 3080. No VS Code Server, no IPC sockets. Runs as `vscode`, which has passwordless sudo; rootless Podman requires Docker's default capabilities plus `SYS_ADMIN`, `seccomp=unconfined`, `/dev/fuse`, `/dev/net/tun`, and disabling `no-new-privileges`. Setuid is retained for `sudo`, `newuidmap`, `newgidmap`, and `fusermount3`, and stripped from other helpers. Mounts only the sandbox at `/home/vscode/projects` read-write and the `ai-devbox-dsh-home` and `ai-devbox-dsh-podman` volumes; the `ai-devbox` checkout is not mounted. Its working directory is `/home/vscode/projects`.
 
 `.devcontainer/devcontainer.json` selects `service: editor`, runs both services, forwards `dsh:3080` (auto-open once), and waits for the DSH port in `postStartCommand`.
 
@@ -14,18 +14,18 @@
 | Host path | `editor` | `dsh` |
 | --- | --- | --- |
 | repo root | `/workspaces/ai-devbox` (rw) | — (not mounted) |
-| `ai-sandbox/` | `/workspaces/ai-sandbox` (rw, `rslave`) | `/workspaces/ai-sandbox` (rw, `rslave`) |
+| `ai-sandbox/` | `/home/vscode/projects` (rw, `rslave`) | `/home/vscode/projects` (rw, `rslave`) |
 | VS Code state | volume `ai-devbox-vscode-server` → `/home/vscode/.vscode-server` | — |
 | DSH state | — | volume `ai-devbox-dsh-home` → `/home/vscode/.dsh` |
 | DSH Podman store | — | volume `ai-devbox-dsh-podman` → `/home/vscode/.local/share/containers` |
 
-Target repositories are bind-mounted by the host helper at `ai-devbox/ai-sandbox/<name>`, so they appear in both containers at `/workspaces/ai-sandbox/<name>`. The `rslave` propagation on `ai-sandbox` is what makes new binds visible without restarting containers.
+Target repositories are bind-mounted by the host helper at `ai-devbox/ai-sandbox/<name>`, so they appear in both `editor` and `dsh` at `/home/vscode/projects/<name>`. The path is under the `vscode` home directory so DSH's workspace picker can browse attached repos and `local.code-workspace` entries match DSH workspaces. The `rslave` propagation on `ai-sandbox` is what makes new binds visible without restarting containers. The path moved from `/workspaces/ai-sandbox` in [0005](decisions/0005-dsh-sandbox-mount-under-home.md) (dsh) and [0006](decisions/0006-same-sandbox-path-in-editor-and-dsh.md) (editor).
 
-DSH sessions start in a workspace selected in the Web UI. For workbench work, add the attached worktree (for example `/workspaces/ai-sandbox/ai-devbox-work`) as the workspace; `/workspaces/ai-devbox` is not available in `dsh`.
+DSH sessions start in a workspace selected in the Web UI. For workbench work, add the attached worktree (for example `/home/vscode/projects/ai-devbox-work`) as the workspace; `/workspaces/ai-devbox` is not available in `dsh`.
 
 ## Host helper (`scripts/ai-repo.sh`)
 
-- `ai-attach <path>` — `sudo mount --bind` the source directory into `ai-devbox/ai-sandbox/<basename>` and add `<name>` → `/workspaces/ai-sandbox/<name>` to `local.code-workspace`.
+- `ai-attach <path>` — `sudo mount --bind` the source directory into `ai-devbox/ai-sandbox/<basename>` and add `<name>` → `/home/vscode/projects/<name>` to `local.code-workspace`.
 - `ai-detach <name>` — unmount, remove the now-empty directory, and remove the workspace entry.
 - `dsh-open` — open the URL from `~/.dsh/web-url.txt` in the DSH container.
 - `dsh-logs` — follow the DSH container logs.
@@ -40,15 +40,15 @@ The Compose service keeps Docker's default capabilities plus `SYS_ADMIN`, sets `
 
 ## Sudo
 
-`vscode` has passwordless sudo via `/etc/sudoers.d/vscode` (`vscode ALL=(ALL:ALL) NOPASSWD:ALL`) so the agent can install software inside the container. Installed packages and other root-filesystem changes are lost on rebuild. Root in `dsh` has Docker's default capabilities plus `SYS_ADMIN` and can modify `/workspaces/ai-sandbox/`; the main `ai-devbox` checkout is not mounted. This Compose service does not remap container root to a non-root host UID; that would require running DSH inside its own rootless user namespace. See [decisions/0003-passwordless-sudo-in-dsh.md](decisions/0003-passwordless-sudo-in-dsh.md) and [decisions/0004-remove-workbench-mount-from-dsh.md](decisions/0004-remove-workbench-mount-from-dsh.md).
+`vscode` has passwordless sudo via `/etc/sudoers.d/vscode` (`vscode ALL=(ALL:ALL) NOPASSWD:ALL`) so the agent can install software inside the container. DSH's own tool sandbox sets `no_new_privs` and restricts writes when the session file policy is not full access, so agent-run `sudo` and rootless Podman require a full-access session. Installed packages and other root-filesystem changes are lost on rebuild. Root in `dsh` has Docker's default capabilities plus `SYS_ADMIN` and can modify `/home/vscode/projects/`; the main `ai-devbox` checkout is not mounted. This Compose service does not remap container root to a non-root host UID; that would require running DSH inside its own rootless user namespace. See [decisions/0003-passwordless-sudo-in-dsh.md](decisions/0003-passwordless-sudo-in-dsh.md) and [decisions/0004-remove-workbench-mount-from-dsh.md](decisions/0004-remove-workbench-mount-from-dsh.md).
 
 ## Flows
 
 - **First run:** VS Code builds `editor` and `dsh` images, starts both services, and forwards port 3080.
-- **Attach:** host bind mount plus workspace entry; reload VS Code to add the folder; DSH sees it through `rslave` propagation.
-- **Workspaces:** DSH sessions start in the workspace selected in the Web UI (for example a target repo or the attached worktree `/workspaces/ai-sandbox/ai-devbox-work`); `/workspaces/ai-devbox` is not mounted.
-- **Container builds:** DSH runs `podman build`/`podman run` against paths under `/workspaces/ai-sandbox` (target repos and attached worktrees); images live in the `ai-devbox-dsh-podman` volume (vfs storage driver; builds use chroot isolation by default).
-- **Working on the workbench:** the main checkout is not mounted; DSH edits an attached worktree under `/workspaces/ai-sandbox`, and a human commits on the host.
+- **Attach:** host bind mount plus workspace entry; reload VS Code to add the folder; both containers see the same directory at `/home/vscode/projects/<name>` through `rslave` propagation.
+- **Workspaces:** DSH sessions start in the workspace selected in the Web UI (for example a target repo or the attached worktree `/home/vscode/projects/ai-devbox-work`); `/workspaces/ai-devbox` is not mounted.
+- **Container builds:** DSH runs `podman build`/`podman run` against paths under `/home/vscode/projects` (target repos and attached worktrees); images live in the `ai-devbox-dsh-podman` volume (vfs storage driver; builds use chroot isolation by default).
+- **Working on the workbench:** the main checkout is not mounted; DSH edits an attached worktree under `/home/vscode/projects`, and a human commits on the host.
 - **Security boundary:** DSH is intentionally outside the VS Code Server/IPC trust domain; see [decisions/0001-dsh-sidecar-isolation.md](decisions/0001-dsh-sidecar-isolation.md), [decisions/0002-rootless-podman-in-dsh.md](decisions/0002-rootless-podman-in-dsh.md), [decisions/0003-passwordless-sudo-in-dsh.md](decisions/0003-passwordless-sudo-in-dsh.md), and [decisions/0004-remove-workbench-mount-from-dsh.md](decisions/0004-remove-workbench-mount-from-dsh.md).
 
 ## See also

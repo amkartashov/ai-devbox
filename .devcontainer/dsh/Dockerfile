@@ -63,9 +63,9 @@ RUN if id -u node >/dev/null 2>&1; then \
     && mkdir -p \
         /home/vscode/.dsh \
         /home/vscode/.local/share/containers \
+        /home/vscode/projects \
         /run/user/1000 \
-        /workspaces/ai-sandbox \
-    && chown -R 1000:1000 /home/vscode /run/user/1000 /workspaces/ai-sandbox
+    && chown -R 1000:1000 /home/vscode /run/user/1000
 
 # The agent may install software inside the container with sudo. These changes
 # are lost when the dev container is rebuilt.

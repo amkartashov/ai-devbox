@@ -30,9 +30,9 @@ Workbench for running **DeepSeek Harness** against local repositories via `--bin
 
 ## Why `ai-devbox`?
 
-* **Separate AI runtime:** DSH runs as the `dsh` service, an isolated container with no VS Code Server and no IPC sockets. It sees only the repositories mounted under `/workspaces/ai-sandbox/` and its own state volumes; the `ai-devbox` checkout itself is not mounted.
+* **Separate AI runtime:** DSH runs as the `dsh` service, an isolated container with no VS Code Server and no IPC sockets. It sees only the repositories mounted under `/home/vscode/projects/` and its own state volumes; the `ai-devbox` checkout itself is not mounted.
 * **Container builds without the host daemon:** rootless Podman in the `dsh` container can build project images and run containers without mounting `/var/run/docker.sock` or exposing the host Docker daemon.
-* **Scoped repo exposure:** The `dsh` container sees only the writable repositories mounted under `/workspaces/ai-sandbox/` and its own state volumes; the `ai-devbox` checkout is outside `dsh`, and your host home directory, SSH keys, and unrelated repositories stay outside both containers.
+* **Scoped repo exposure:** The `dsh` container sees only the writable repositories mounted under `/home/vscode/projects/` and its own state volumes; the `ai-devbox` checkout is outside `dsh`, and your host home directory, SSH keys, and unrelated repositories stay outside both containers.
 * **Zero pollution of target repositories:** Work on Java, Terraform, Rust, or any other project without adding `.devcontainer/` or agent config files to their Git trees.
 * **Live multi-repo workflow (WSL2):** Attach or detach projects on the fly using `mount --bind` without rebuilding the container.
 * **Persistent agent state:** Named Docker volumes preserve DeepSeek Harness settings, history, and authentication across container rebuilds.
@@ -62,7 +62,9 @@ ai-devbox/
 │           ├── 0001-dsh-sidecar-isolation.md
 │           ├── 0002-rootless-podman-in-dsh.md
 │           ├── 0003-passwordless-sudo-in-dsh.md
-│           └── 0004-remove-workbench-mount-from-dsh.md
+│           ├── 0004-remove-workbench-mount-from-dsh.md
+│           ├── 0005-dsh-sandbox-mount-under-home.md
+│           └── 0006-same-sandbox-path-in-editor-and-dsh.md
 ├── scripts/
 │   ├── ai-repo.sh
 │   ├── ai-workspace.py
@@ -131,7 +133,7 @@ When VS Code opens:
 
 ## Daily Usage (`scripts/ai-repo.sh`)
 
-* **Attach a repository** (bind-mounts it at `/workspaces/ai-sandbox/<repo-name>` and adds it to `local.code-workspace`):
+* **Attach a repository** (bind-mounts it at `/home/vscode/projects/<repo-name>` in both containers and adds it to `local.code-workspace`):
   ```bash
   ai-attach ~/code/my-service
   ```
@@ -152,7 +154,9 @@ When VS Code opens:
 
 > `ai-attach` and `ai-detach` update `local.code-workspace`; reload the VS Code window to apply the change. The workspace update needs `python3` or `jq` on the host.
 
-> **Note:** Linux `--bind` mounts reset when WSL2 restarts (`wsl --shutdown` or Windows reboot). Re-run `ai-attach <path>` after a reboot. Both containers mount `/workspaces/ai-sandbox/` with `rslave` propagation, so newly attached repositories are visible without restarting them; if one still does not appear, restart the dev container.
+> **Path change:** both containers now mount the sandbox at `/home/vscode/projects`. Rebuild/recreate the dev container after pulling this change to apply the new mounts. Update existing `/workspaces/ai-sandbox/<name>` entries in `local.code-workspace` to `/home/vscode/projects/<name>` manually and reload VS Code; DSH workspaces that still point at `/workspaces/ai-sandbox/...` must be re-added under `/home/vscode/projects/...`.
+
+> **Note:** Linux `--bind` mounts reset when WSL2 restarts (`wsl --shutdown` or Windows reboot). Re-run `ai-attach <path>` after a reboot. Both containers mount the sandbox at `/home/vscode/projects/` with `rslave` propagation, so newly attached repositories are visible without restarting them; if one still does not appear, restart the dev container.
 
 ---
 
@@ -160,19 +164,19 @@ When VS Code opens:
 
 ### DeepSeek Harness (`dsh`) — isolated sidecar
 
-DSH runs as the `dsh` service in the dev container Compose project. It has no VS Code Server or IPC sockets and runs as `vscode` (uid 1000), which has passwordless sudo. It mounts `/workspaces/ai-sandbox/` read-write, the `ai-devbox-dsh-home` volume, and the `ai-devbox-dsh-podman` image store; the `ai-devbox` checkout is not mounted in `dsh`.
+DSH runs as the `dsh` service in the dev container Compose project. It has no VS Code Server or IPC sockets and runs as `vscode` (uid 1000), which has passwordless sudo. It mounts the sandbox at `/home/vscode/projects/` read-write (under the `vscode` home directory, so DSH's workspace picker can browse attached repositories), the `ai-devbox-dsh-home` volume, and the `ai-devbox-dsh-podman` image store; the `ai-devbox` checkout is not mounted in `dsh`.
 
 For rootless Podman, the service keeps Docker's default capabilities plus `SYS_ADMIN` in the bounding set, uses `seccomp=unconfined`, receives `/dev/fuse` and `/dev/net/tun`, and turns off `no-new-privileges` so `newuidmap`/`newgidmap`, `fusermount3`, and `sudo` can run. The image removes setuid from the login and mount helpers; only the UID-mapping, FUSE, and sudo helpers keep it. There is no `--privileged`, no host Docker socket, and no host PID/network namespace. See [Security model](#security-model).
 
 * **Start/stop:** It starts and stops with the dev container; VS Code forwards `dsh:3080` and opens `http://localhost:3080` once per session.
 * **Web UI:** configure your DeepSeek API key in **Settings → Models**. The key is stored in `~/.dsh/.credentials.yaml` in the `ai-devbox-dsh-home` volume. The launch URL is also written to `~/.dsh/web-url.txt` inside the container (`dsh-open` reads it).
-* **Workspaces:** sessions start in a workspace selected in the DSH Web UI. Add a mounted repository, or for workbench work the attached worktree at `/workspaces/ai-sandbox/ai-devbox-work`, as a workspace; `/workspaces/ai-devbox` is no longer mounted.
+* **Workspaces:** sessions start in a workspace selected in the DSH Web UI. Add a mounted repository, or for workbench work the attached worktree at `/home/vscode/projects/ai-devbox-work`, as a workspace; `/workspaces/ai-devbox` is no longer mounted.
 * **Logs:** `dsh-logs`; the log is also at `~/.dsh/web.log` inside the container.
 * **Version:** set `ARG DSH_VERSION` in `.devcontainer/dsh/Dockerfile`, then rebuild the dev container.
-* **Sudo:** the `vscode` user has passwordless sudo (`vscode ALL=(ALL:ALL) NOPASSWD:ALL`) for container-local package installs. Installed packages and other root-filesystem changes are lost when the dev container is rebuilt; add tools to `.devcontainer/dsh/Dockerfile` if they should persist. See [Security model](#security-model).
+* **Sudo:** the `vscode` user has passwordless sudo (`vscode ALL=(ALL:ALL) NOPASSWD:ALL`) for container-local package installs. DSH's own file sandbox can still block `sudo` when the session policy is not full access; use a full-access session for agent-run sudo commands. Installed packages and other root-filesystem changes are lost when the dev container is rebuilt; add tools to `.devcontainer/dsh/Dockerfile` if they should persist. See [Security model](#security-model).
 * **Headless terminal session:**
   ```bash
-  docker exec -it ai-devbox-dsh sh -c 'cd /workspaces/ai-sandbox/my-service && dsh --profile headless "summarize this repo"'
+  docker exec -it ai-devbox-dsh sh -c 'cd /home/vscode/projects/my-service && dsh --profile headless "summarize this repo"'
   ```
 
 ### Container builds (`podman`)
@@ -181,11 +185,11 @@ The `dsh` image includes rootless Podman, Buildah, `fuse-overlayfs`, `slirp4netn
 
 ```bash
 podman info
-podman build -t my-app /workspaces/ai-sandbox/my-app
+podman build -t my-app /home/vscode/projects/my-app
 podman run --rm my-app
 ```
 
-* Build contexts must live under `/workspaces/ai-sandbox/` (including attached worktrees); the `ai-devbox` checkout is not visible in `dsh`.
+* Build contexts must live under `/home/vscode/projects/` (including attached worktrees); the `ai-devbox` checkout is not visible in `dsh`.
 * Use `podman` instead of `docker`: there is no Docker daemon, `/var/run/docker.sock`, or `docker` CLI. Docker-specific features such as `buildx` are unavailable.
 * The supported mode is rootless Podman as `vscode`; rootful `sudo podman` is not configured or verified.
 * Use fully qualified image names (for example `docker.io/library/alpine:3.20`) if short-name resolution prompts or fails.
@@ -195,7 +199,7 @@ podman run --rm my-app
 * `/sys/fs/cgroup` is mounted read-only inside `dsh`, so cgroup limits may be unavailable. If a command fails on cgroup setup, try `--cgroups=disabled`.
 * Podman may print a harmless warning that `/` is not a shared mount.
 * The image store is persistent; clean it with `podman system prune -a` and `podman rmi` when needed.
-* Rootless Podman is not a VM: containers run in nested user namespaces with the same `/workspaces/ai-sandbox/` files and network access as the agent.
+* Rootless Podman is not a VM: containers run in nested user namespaces with the same `/home/vscode/projects/` files and network access as the agent.
 
 ---
 
@@ -203,16 +207,16 @@ podman run --rm my-app
 
 VS Code's remote/Dev Containers model is not a security boundary. The VS Code Server in the editor container can ask your desktop client to open files or URLs, open local terminals, and use forwarded credentials; the `vscode-*.sock` and `vscode-remote-containers-ipc-*.sock` sockets are part of that bridge. See [issue #11446](https://github.com/microsoft/vscode-remote-release/issues/11446) and [The Red Guild's research](https://blog.theredguild.org/leveraging-vscode-internals-to-escape-containers/).
 
-This repo removes DSH from that trust domain: the `dsh` service has no VS Code Server, IPC sockets, or host bridge. The service does not mount the `ai-devbox` checkout; it sees only `/workspaces/ai-sandbox/` and its own volumes, so host-side helper scripts (`ai-attach`/`ai-detach`) and `local.code-workspace` are not visible.
+This repo removes DSH from that trust domain: the `dsh` service has no VS Code Server, IPC sockets, or host bridge. The service does not mount the `ai-devbox` checkout; it sees only `/home/vscode/projects/` and its own volumes, so host-side helper scripts (`ai-attach`/`ai-detach`) and `local.code-workspace` are not visible.
 
 `dsh` is no longer a minimal, locked-down container. It has two deliberate relaxations:
 
 * **Rootless Podman:** the service has `SYS_ADMIN` plus Docker's default capabilities in its bounding set, uses `seccomp=unconfined`, and receives `/dev/fuse` and `/dev/net/tun`. `no-new-privileges` is off so the setuid `newuidmap`/`newgidmap`, `fusermount3`, and `sudo` helpers can run; the image strips setuid from `su`, `mount`, `umount`, `passwd`, and the other login helpers.
-* **Passwordless sudo:** `vscode` can run commands as root. Root inside the container has the default capabilities plus `SYS_ADMIN`, so it can install software, change container-local configuration, and modify anything under `/workspaces/ai-sandbox/`. Installed packages and other rootfs changes are lost when the dev container is rebuilt. The `ai-devbox` checkout is not mounted, so sudo does not expose host-side helper scripts or `local.code-workspace`.
+* **Passwordless sudo:** `vscode` can run commands as root. Root inside the container has the default capabilities plus `SYS_ADMIN`, so it can install software, change container-local configuration, and modify anything under `/home/vscode/projects/`. Installed packages and other rootfs changes are lost when the dev container is rebuilt. The `ai-devbox` checkout is not mounted, so sudo does not expose host-side helper scripts or `local.code-workspace`.
 
 The service still does not use `privileged: true` and has no host Docker socket or host PID/network namespace. Docker's `userns-remap` is a daemon-wide setting and Compose has no per-service mapping; a daemon-wide remap would also shift UID ownership of the bind mounts. Container root is therefore root in the Docker Desktop Linux VM, not a non-root UID on the host. Mapping root to a non-root host UID would require DSH to run inside a rootless user namespace (for example, its own rootless Podman/Docker container) rather than this Compose service.
 
-Podman containers run in nested user namespaces and can reach the same `/workspaces/ai-sandbox/` files and network as the agent; treat the agent container as a build environment, not as a VM. The service still has network access (needed for model APIs), and the agent can pull and run images; it is not a VM.
+Podman containers run in nested user namespaces and can reach the same `/home/vscode/projects/` files and network as the agent; treat the agent container as a build environment, not as a VM. The service still has network access (needed for model APIs), and the agent can pull and run images; it is not a VM.
 
 AI VS Code extensions such as Claude Code and Cline are deliberately not installed by this repo. If you install them, they execute inside the editor container and remain inside that host bridge's trust boundary; see the warning at the top of this README.
 
@@ -241,11 +245,11 @@ git worktree add -b dsh-work ~/ai-devbox-work main
 ai-attach ~/ai-devbox-work
 ```
 
-`ai-attach` mounts it at `/workspaces/ai-sandbox/ai-devbox-work` and adds it to `local.code-workspace`; reload VS Code if it is open. In the DSH Web UI, add `/workspaces/ai-sandbox/ai-devbox-work` as a workspace (or point an existing workspace at it) and start a new session there. The original checkout (`~/ai-devbox`, `main`) is not visible to DSH.
+`ai-attach` mounts it at `/home/vscode/projects/ai-devbox-work` and adds it to `local.code-workspace`; reload VS Code if it is open. In the DSH Web UI, add `/home/vscode/projects/ai-devbox-work` as a workspace (or point an existing workspace at it) and start a new session there. The original checkout (`~/ai-devbox`, `main`) is not visible to DSH.
 
 ### Edit with DSH
 
-Work in `/workspaces/ai-sandbox/ai-devbox-work`. The agent can edit files there but cannot commit: the worktree's `.git` points to the main repository's git directory on the host, which is not mounted in the container.
+Work in `/home/vscode/projects/ai-devbox-work`. The agent can edit files there but cannot commit: the worktree's `.git` points to the main repository's git directory on the host, which is not mounted in the container.
 
 ### Commit on the host
 

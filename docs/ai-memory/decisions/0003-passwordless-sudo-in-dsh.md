@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. Amended by [0004](0004-remove-workbench-mount-from-dsh.md): the main workbench checkout is no longer mounted, so the read-only-guardrail concern no longer applies.
+Accepted. Amended by [0004](0004-remove-workbench-mount-from-dsh.md): the main workbench checkout is no longer mounted, so the read-only-guardrail concern no longer applies. Amended by [0005](0005-dsh-sandbox-mount-under-home.md): the sandbox is now mounted at `/home/vscode/projects`.
 
 ## Context
 

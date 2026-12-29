@@ -1,7 +1,8 @@
 AI_DEVBOX_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DSH_CONTAINER="ai-devbox-dsh"
 AI_WORKSPACE_FILE="${AI_WORKSPACE_FILE:-$AI_DEVBOX_DIR/local.code-workspace}"
-AI_WORKSPACE_SANDBOX="/workspaces/ai-sandbox"
+# editor and dsh mount the sandbox at the same path under the vscode home.
+AI_WORKSPACE_SANDBOX="/home/vscode/projects"
 
 _ai_workspace_update() {
   local action="$1"

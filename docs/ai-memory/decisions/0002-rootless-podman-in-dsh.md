@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted; runtime validated inside the built `dsh` container. Amended by [0003](0003-passwordless-sudo-in-dsh.md) (sudo added) and [0004](0004-remove-workbench-mount-from-dsh.md) (main checkout mount removed).
+Accepted; runtime validated inside the built `dsh` container. Amended by [0003](0003-passwordless-sudo-in-dsh.md) (sudo added), [0004](0004-remove-workbench-mount-from-dsh.md) (main checkout mount removed), and [0005](0005-dsh-sandbox-mount-under-home.md) (sandbox mount moved to `/home/vscode/projects`).
 
 ## Context
 

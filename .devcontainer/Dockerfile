@@ -18,5 +18,5 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
         curl \
     && ln -s $(which fdfind) /usr/local/bin/fd
 
-RUN mkdir -p /home/vscode/.vscode-server \
-    && chown -R vscode:vscode /home/vscode/.vscode-server
+RUN mkdir -p /home/vscode/.vscode-server /home/vscode/projects \
+    && chown -R vscode:vscode /home/vscode/.vscode-server /home/vscode/projects
