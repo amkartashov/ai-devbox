@@ -48,7 +48,8 @@ RUN --mount=type=cache,target=/root/.npm \
     && apt-get purge -y --auto-remove build-essential
 
 # Keep uid/gid 1000 and the same home path as the VS Code container so the
-# existing ai-devbox-dsh-home volume and the target-repo bind mounts work.
+# existing state volume and the target-repo bind mounts work. The entrypoint
+# symlinks ~/.dsh, ~/.gitconfig, and ~/.local/share/containers into /state.
 RUN if id -u node >/dev/null 2>&1; then \
         usermod -l vscode -d /home/vscode -m node \
         && groupmod -n vscode node; \
@@ -61,11 +62,10 @@ RUN if id -u node >/dev/null 2>&1; then \
     && printf 'vscode:100000:65536\n' >> /etc/subuid \
     && printf 'vscode:100000:65536\n' >> /etc/subgid \
     && mkdir -p \
-        /home/vscode/.dsh \
-        /home/vscode/.local/share/containers \
         /home/vscode/projects \
         /run/user/1000 \
-    && chown -R 1000:1000 /home/vscode /run/user/1000
+        /state \
+    && chown -R 1000:1000 /home/vscode /run/user/1000 /state
 
 # The agent may install software inside the container with sudo. These changes
 # are lost when the dev container is rebuilt.

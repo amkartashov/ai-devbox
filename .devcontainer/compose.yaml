@@ -40,12 +40,11 @@ services:
     expose:
       - "3080"
     volumes:
+      # The entrypoint symlinks ~/.dsh, ~/.gitconfig, and
+      # ~/.local/share/containers into this state volume.
       - type: volume
-        source: ai-devbox-dsh-home
-        target: /home/vscode/.dsh
-      - type: volume
-        source: ai-devbox-dsh-podman
-        target: /home/vscode/.local/share/containers
+        source: ai-devbox-dsh-state
+        target: /state
       # Keep the sandbox under the vscode home directory so DSH's workspace
       # picker (which starts in /home/vscode) can browse attached repos.
       - type: bind
@@ -67,7 +66,5 @@ services:
 volumes:
   ai-devbox-vscode-server:
     name: ai-devbox-vscode-server
-  ai-devbox-dsh-home:
-    name: ai-devbox-dsh-home
-  ai-devbox-dsh-podman:
-    name: ai-devbox-dsh-podman
+  ai-devbox-dsh-state:
+    name: ai-devbox-dsh-state

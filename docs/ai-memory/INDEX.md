@@ -23,7 +23,7 @@ Curated, Git-tracked project memory for agents and developers working on `ai-dev
 - Machine-specific paths or hostnames.
 - Generated caches, logs, or environment dumps.
 
-DSH runtime state lives in the `ai-devbox-dsh-home` Docker volume (`~/.dsh`) and must not be committed or shared as a volume. For collaboration, share reviewed docs and handoffs instead.
+DSH runtime state lives in the `ai-devbox-dsh-state` Docker volume (mounted at `/state`; `~/.dsh` is a symlink to `/state/.dsh`) and must not be committed or shared as a volume. For collaboration, share reviewed docs and handoffs instead.
 
 ## Handoffs
 
@@ -31,4 +31,4 @@ When pausing work for another developer, leave a short note in the change descri
 
 ## Maintaining this repository with DSH
 
-Use the separate-worktree workflow in the README ("Working on `ai-devbox` with DSH"): the main checkout is not mounted in the `dsh` container; attach the worktree under `/home/vscode/projects`, use it as the DSH workspace, and commit on the host.
+Use the separate-clone workflow in the README ("Working on `ai-devbox` with DSH"): the main checkout is not mounted in the `dsh` container; attach the clone under `/home/vscode/projects`, use it as the DSH workspace, and let DSH commit there; sync the commits into the main checkout on the host.

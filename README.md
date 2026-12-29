@@ -20,10 +20,9 @@ Workbench for running **DeepSeek Harness** against local repositories via `--bin
 - [Security model](#security-model)
 - [Sharing AI memory](#sharing-ai-memory)
 - [Working on `ai-devbox` with DSH](#working-on-ai-devbox-with-dsh)
-  - [Create and attach the AI worktree (on the host)](#create-and-attach-the-ai-worktree-on-the-host)
-  - [Edit with DSH](#edit-with-dsh)
-  - [Commit on the host](#commit-on-the-host)
-  - [Sync into the main worktree](#sync-into-the-main-worktree)
+  - [Create and attach the AI clone (on the host)](#create-and-attach-the-ai-clone-on-the-host)
+  - [Edit and commit with DSH](#edit-and-commit-with-dsh)
+  - [Sync into the main checkout](#sync-into-the-main-checkout)
   - [Clean up](#clean-up)
 
 ---
@@ -64,7 +63,9 @@ ai-devbox/
 │           ├── 0003-passwordless-sudo-in-dsh.md
 │           ├── 0004-remove-workbench-mount-from-dsh.md
 │           ├── 0005-dsh-sandbox-mount-under-home.md
-│           └── 0006-same-sandbox-path-in-editor-and-dsh.md
+│           ├── 0006-same-sandbox-path-in-editor-and-dsh.md
+│           ├── 0007-use-clone-for-workbench-work.md
+│           └── 0008-single-state-volume.md
 ├── scripts/
 │   ├── ai-repo.sh
 │   ├── ai-workspace.py
@@ -164,13 +165,13 @@ When VS Code opens:
 
 ### DeepSeek Harness (`dsh`) — isolated sidecar
 
-DSH runs as the `dsh` service in the dev container Compose project. It has no VS Code Server or IPC sockets and runs as `vscode` (uid 1000), which has passwordless sudo. It mounts the sandbox at `/home/vscode/projects/` read-write (under the `vscode` home directory, so DSH's workspace picker can browse attached repositories), the `ai-devbox-dsh-home` volume, and the `ai-devbox-dsh-podman` image store; the `ai-devbox` checkout is not mounted in `dsh`.
+DSH runs as the `dsh` service in the dev container Compose project. It has no VS Code Server or IPC sockets and runs as `vscode` (uid 1000), which has passwordless sudo. It mounts the sandbox at `/home/vscode/projects/` read-write (under the `vscode` home directory, so DSH's workspace picker can browse attached repositories) and the single `ai-devbox-dsh-state` volume at `/state`; the entrypoint symlinks `~/.dsh`, `~/.gitconfig`, and `~/.local/share/containers` into that volume. The `ai-devbox` checkout is not mounted in `dsh`.
 
 For rootless Podman, the service keeps Docker's default capabilities plus `SYS_ADMIN` in the bounding set, uses `seccomp=unconfined`, receives `/dev/fuse` and `/dev/net/tun`, and turns off `no-new-privileges` so `newuidmap`/`newgidmap`, `fusermount3`, and `sudo` can run. The image removes setuid from the login and mount helpers; only the UID-mapping, FUSE, and sudo helpers keep it. There is no `--privileged`, no host Docker socket, and no host PID/network namespace. See [Security model](#security-model).
 
 * **Start/stop:** It starts and stops with the dev container; VS Code forwards `dsh:3080` and opens `http://localhost:3080` once per session.
-* **Web UI:** configure your DeepSeek API key in **Settings → Models**. The key is stored in `~/.dsh/.credentials.yaml` in the `ai-devbox-dsh-home` volume. The launch URL is also written to `~/.dsh/web-url.txt` inside the container (`dsh-open` reads it).
-* **Workspaces:** sessions start in a workspace selected in the DSH Web UI. Add a mounted repository, or for workbench work the attached worktree at `/home/vscode/projects/ai-devbox-work`, as a workspace; `/workspaces/ai-devbox` is no longer mounted.
+* **Web UI:** configure your DeepSeek API key in **Settings → Models**. The key is stored in `~/.dsh/.credentials.yaml`, which is under `/state/.dsh` in the `ai-devbox-dsh-state` volume. The launch URL is also written to `~/.dsh/web-url.txt` inside the container (`dsh-open` reads it).
+* **Workspaces:** sessions start in a workspace selected in the DSH Web UI. Add a mounted repository, or for workbench work the attached clone at `/home/vscode/projects/ai-devbox-work`, as a workspace; `/workspaces/ai-devbox` is no longer mounted.
 * **Logs:** `dsh-logs`; the log is also at `~/.dsh/web.log` inside the container.
 * **Version:** set `ARG DSH_VERSION` in `.devcontainer/dsh/Dockerfile`, then rebuild the dev container.
 * **Sudo:** the `vscode` user has passwordless sudo (`vscode ALL=(ALL:ALL) NOPASSWD:ALL`) for container-local package installs. DSH's own file sandbox can still block `sudo` when the session policy is not full access; use a full-access session for agent-run sudo commands. Installed packages and other root-filesystem changes are lost when the dev container is rebuilt; add tools to `.devcontainer/dsh/Dockerfile` if they should persist. See [Security model](#security-model).
@@ -179,9 +180,11 @@ For rootless Podman, the service keeps Docker's default capabilities plus `SYS_A
   docker exec -it ai-devbox-dsh sh -c 'cd /home/vscode/projects/my-service && dsh --profile headless "summarize this repo"'
   ```
 
+> **State volume:** DSH state lives in the single `ai-devbox-dsh-state` volume mounted at `/state`; the entrypoint symlinks `~/.dsh`, `~/.gitconfig`, and `~/.local/share/containers` into it. Existing `ai-devbox-dsh-home`/`ai-devbox-dsh-podman` data is not migrated automatically; see [decision 0008](docs/ai-memory/decisions/0008-single-state-volume.md) for the manual copy commands. Only the `.dsh` data is needed to preserve sessions and credentials.
+
 ### Container builds (`podman`)
 
-The `dsh` image includes rootless Podman, Buildah, `fuse-overlayfs`, `slirp4netns`, and `uidmap`, so the agent can build images and run containers without a Docker daemon. Images and build output live in the `ai-devbox-dsh-podman` volume.
+The `dsh` image includes rootless Podman, Buildah, `fuse-overlayfs`, `slirp4netns`, and `uidmap`, so the agent can build images and run containers without a Docker daemon. Images and build output live in the `ai-devbox-dsh-state` volume at `/state/.local/share/containers` (symlinked from `~/.local/share/containers`).
 
 ```bash
 podman info
@@ -189,7 +192,7 @@ podman build -t my-app /home/vscode/projects/my-app
 podman run --rm my-app
 ```
 
-* Build contexts must live under `/home/vscode/projects/` (including attached worktrees); the `ai-devbox` checkout is not visible in `dsh`.
+* Build contexts must live under `/home/vscode/projects/` (including attached clones); the `ai-devbox` checkout is not visible in `dsh`.
 * Use `podman` instead of `docker`: there is no Docker daemon, `/var/run/docker.sock`, or `docker` CLI. Docker-specific features such as `buildx` are unavailable.
 * The supported mode is rootless Podman as `vscode`; rootful `sudo podman` is not configured or verified.
 * Use fully qualified image names (for example `docker.io/library/alpine:3.20`) if short-name resolution prompts or fails.
@@ -226,81 +229,85 @@ AI VS Code extensions such as Claude Code and Cline are deliberately not install
 
 Team knowledge lives in the repository, not in DSH's volume:
 
-* `AGENTS.md` — project instructions loaded automatically by DSH for sessions whose workspace is the repository or the attached worktree.
+* `AGENTS.md` — project instructions loaded automatically by DSH for sessions whose workspace is the repository or the attached clone.
 * `docs/ai-memory/` — curated, reviewed project memory (`INDEX.md`, `architecture.md`, `conventions.md`, `pitfalls.md`, `decisions/`).
 
-Keep `ai-devbox-dsh-home` (`~/.dsh`) private: it holds sessions, caches, and `.credentials.yaml` and is not designed for sharing. Share reviewed documentation and handoff notes via Git or your issue tracker instead. See [docs/ai-memory/INDEX.md](docs/ai-memory/INDEX.md) for what belongs in memory and how to update it.
+Keep the DSH state volume (`ai-devbox-dsh-state`, including `/state/.dsh`) private: it holds sessions, caches, and `.credentials.yaml` and is not designed for sharing. Share reviewed documentation and handoff notes via Git or your issue tracker instead. See [docs/ai-memory/INDEX.md](docs/ai-memory/INDEX.md) for what belongs in memory and how to update it.
 
 ---
 
 ## Working on `ai-devbox` with DSH
 
-The main `ai-devbox` checkout (`~/ai-devbox`) is not mounted in the `dsh` container. To let DSH work on the workbench, attach a separate git worktree under the sandbox and let the agent edit that copy. Commits are done manually on the host.
+The main `ai-devbox` checkout is not mounted in the `dsh` container. To let DSH work on the workbench, attach a separate clone under the sandbox. A clone has its own `.git` directory inside the mount, so DSH can commit; the host syncs those commits into the main checkout.
 
-### Create and attach the AI worktree (on the host)
+Use a clone rather than `git worktree add`: a linked worktree's `.git` file points into the main repository's git directory on the host, which DSH cannot see, so DSH cannot commit there.
+
+### Create and attach the AI clone (on the host)
+
+Run these commands from your `ai-devbox` checkout; the clone is created next to it at `../ai-devbox-work`.
 
 ```bash
-cd ~/ai-devbox
-git worktree add -b dsh-work ~/ai-devbox-work main
-ai-attach ~/ai-devbox-work
+git clone --no-hardlinks --branch main . ../ai-devbox-work
+git -C ../ai-devbox-work switch -c dsh-work
+ai-attach ../ai-devbox-work
 ```
 
-`ai-attach` mounts it at `/home/vscode/projects/ai-devbox-work` and adds it to `local.code-workspace`; reload VS Code if it is open. In the DSH Web UI, add `/home/vscode/projects/ai-devbox-work` as a workspace (or point an existing workspace at it) and start a new session there. The original checkout (`~/ai-devbox`, `main`) is not visible to DSH.
+`--no-hardlinks` keeps the clone's object store independent of the main repository's `.git`. If `../ai-devbox-work` already exists (for example from the old linked-worktree setup), sync any changes and remove it first. Commit any pending workbench changes on `main` before cloning if you want them in the clone.
 
-### Edit with DSH
-
-Work in `/home/vscode/projects/ai-devbox-work`. The agent can edit files there but cannot commit: the worktree's `.git` points to the main repository's git directory on the host, which is not mounted in the container.
-
-### Commit on the host
+Don't set `user.name`/`user.email` in the clone: clone-local config would override your host global Git identity for that clone. Instead, set an identity for DSH in its own global config. The `dsh` entrypoint symlinks `/home/vscode/.gitconfig` to `/state/.gitconfig` in the persisted `ai-devbox-dsh-state` volume:
 
 ```bash
-cd ~/ai-devbox-work
-git status
-git diff
+docker exec -it ai-devbox-dsh git config --global user.name "Your Name"
+docker exec -it ai-devbox-dsh git config --global user.email "you@example.com"
+```
+
+The clone's Git config stays clean, so host-side Git in the clone still inherits your host global config, and the DSH identity survives dev container rebuilds. Rebuild/recreate the dev container after pulling this change to pick up the new entrypoint and state volume setup.
+
+`ai-attach` mounts it at `/home/vscode/projects/ai-devbox-work` and adds it to `local.code-workspace`; reload VS Code if it is open. In the DSH Web UI, add `/home/vscode/projects/ai-devbox-work` as a workspace (or point an existing workspace at it) and start a new session there. The original `ai-devbox` checkout (`main`) is not visible to DSH.
+
+### Edit and commit with DSH
+
+Work in `/home/vscode/projects/ai-devbox-work`. The clone's `.git` is inside the mounted sandbox, so the agent can run Git normally, for example:
+
+```bash
+cd /home/vscode/projects/ai-devbox-work
 git add -A
 git commit -m "Describe the change"
 ```
 
-If the worktree was created without `-b` and is on a detached HEAD, create a branch before committing:
+DSH cannot push to the clone's `origin`: it points at the host checkout path, which is not mounted in the `dsh` container. Commit locally; sync from the host.
+
+### Sync into the main checkout
+
+From the `ai-devbox` checkout, fast-forward when `main` has not moved:
 
 ```bash
-git switch -c dsh-work
-```
-
-### Sync into the main worktree
-
-Fast-forward when `main` has not moved:
-
-```bash
-cd ~/ai-devbox
 git switch main
-git merge --ff-only dsh-work
+git fetch ../ai-devbox-work dsh-work
+git merge --ff-only FETCH_HEAD
 ```
 
-If `main` has moved, rebase the AI branch first (or do a normal merge):
+If `main` has moved, rebase the clone first (from the `ai-devbox` checkout), then repeat the fast-forward commands above:
 
 ```bash
-cd ~/ai-devbox-work
-git rebase main
-cd ~/ai-devbox
-git merge --ff-only dsh-work
+git -C ../ai-devbox-work fetch origin main
+git -C ../ai-devbox-work rebase origin/main
 ```
 
-To sync a single commit instead:
+To sync a single commit instead, from the `ai-devbox` checkout:
 
 ```bash
-cd ~/ai-devbox
+git fetch ../ai-devbox-work dsh-work
 git cherry-pick <commit>
 ```
 
 ### Clean up
 
-After syncing:
+After syncing, detach the clone and remove its directory if you no longer need it (run these from the `ai-devbox` checkout):
 
 ```bash
 ai-detach ai-devbox-work
-git worktree remove ~/ai-devbox-work
-git branch -d dsh-work
+rm -rf ../ai-devbox-work
 ```
 
-If the worktree has untracked files, remove them first; `git worktree remove` refuses to delete a dirty worktree.
+`rm -rf` deletes any unsynced commits or uncommitted changes in the clone. If you want to keep the clone for later changes, run only `ai-detach`; re-run `ai-attach ../ai-devbox-work` after a reboot.

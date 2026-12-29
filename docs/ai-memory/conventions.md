@@ -4,12 +4,12 @@
 
 - Repo in the `editor` container: `/workspaces/ai-devbox`. The `dsh` container does not mount it. Both containers mount the sandbox at `/home/vscode/projects` (under the `vscode` home directory, so DSH's workspace picker can browse it).
 - Target repo path: `/home/vscode/projects/<repo-name>` in both `editor` and `dsh`; host source: `ai-devbox/ai-sandbox/<repo-name>`.
-- DSH sessions start in a Web UI workspace; for workbench work select the attached worktree (for example `/home/vscode/projects/ai-devbox-work`).
+- DSH sessions start in a Web UI workspace; for workbench work select the attached clone (for example `/home/vscode/projects/ai-devbox-work`). The clone's `.git` is inside the mount, so DSH can commit.
 - Services: `editor`, `dsh`. Containers: `ai-devbox-editor`, `ai-devbox-dsh`.
-- DSH home inside the container: `/home/vscode/.dsh`, backed by `ai-devbox-dsh-home`.
-- DSH Podman image store: `/home/vscode/.local/share/containers`, backed by `ai-devbox-dsh-podman`.
+- DSH state volume: `ai-devbox-dsh-state`, mounted at `/state`; the entrypoint symlinks `/home/vscode/.dsh`, `/home/vscode/.gitconfig`, and `/home/vscode/.local/share/containers` into it.
+- DSH home: `/home/vscode/.dsh` → `/state/.dsh`; Podman image store: `/home/vscode/.local/share/containers` → `/state/.local/share/containers`; Git identity: `/home/vscode/.gitconfig` → `/state/.gitconfig`.
 - Helper functions: `ai-attach`, `ai-detach`, `dsh-open`, `dsh-logs`; they live in `scripts/ai-repo.sh` and are sourced from the host shell.
-- Do not mount the main `ai-devbox` checkout in `dsh`; the workbench is reached through an attached worktree under `/home/vscode/projects`. In `editor`, keep the repo at `/workspaces/ai-devbox` and never mount the sandbox over it.
+- Do not mount the main `ai-devbox` checkout in `dsh`; the workbench is reached through an attached clone under `/home/vscode/projects`. In `editor`, keep the repo at `/workspaces/ai-devbox` and never mount the sandbox over it.
 - The old `/workspaces/ai-sandbox` path is retired; update existing `local.code-workspace` entries to `/home/vscode/projects/...` manually.
 
 ## Code
@@ -34,6 +34,7 @@
 ## Git
 
 - `local.code-workspace` and `ai-sandbox/*` are ignored; never commit them.
-- DSH cannot commit from an attached worktree (git metadata is on the host and the main repo is not mounted in DSH). Commit from the host.
+- Workbench work uses a clone under `ai-sandbox` (created with `--no-hardlinks`), not a linked worktree, so `.git` is inside the mount and DSH can commit. The clone's `origin` is the host checkout path, so DSH cannot push; sync commits into the main checkout from the host.
+- DSH uses its own global Git config at `/home/vscode/.gitconfig` (symlinked to `/state/.gitconfig` in the persisted `ai-devbox-dsh-state` volume); set `user.name`/`user.email` there, not in the clone, so host-side Git in the clone still inherits the host global config.
 - Commit messages: short imperative subject; body explains what and why. Examples: `Cache apt and npm installs in Docker builds`, `Make ai-devbox read-only in the DSH container`.
 - Security-relevant changes should state the trust-boundary impact in the body.

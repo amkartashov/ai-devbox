@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. The sandbox mount path and `working_dir` were moved by [0005](0005-dsh-sandbox-mount-under-home.md).
+Accepted. The sandbox mount path and `working_dir` were moved by [0005](0005-dsh-sandbox-mount-under-home.md) and [0006](0006-same-sandbox-path-in-editor-and-dsh.md); workbench work uses a clone rather than a linked worktree by [0007](0007-use-clone-for-workbench-work.md); the state volumes were consolidated by [0008](0008-single-state-volume.md).
 
 ## Context
 

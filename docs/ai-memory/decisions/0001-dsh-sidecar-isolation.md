@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted. The capability and seccomp settings were amended by [0002](0002-rootless-podman-in-dsh.md); the no-sudo restriction was removed by [0003](0003-passwordless-sudo-in-dsh.md); the read-only workbench mount was removed by [0004](0004-remove-workbench-mount-from-dsh.md); the sandbox mount path was moved by [0005](0005-dsh-sandbox-mount-under-home.md). The isolation boundary (no VS Code Server/IPC, no host Docker socket) still holds.
+Accepted. The capability and seccomp settings were amended by [0002](0002-rootless-podman-in-dsh.md); the no-sudo restriction was removed by [0003](0003-passwordless-sudo-in-dsh.md); the read-only workbench mount was removed by [0004](0004-remove-workbench-mount-from-dsh.md); the sandbox mount path was moved by [0005](0005-dsh-sandbox-mount-under-home.md) and [0006](0006-same-sandbox-path-in-editor-and-dsh.md); the workbench copy is a clone that DSH can commit from, by [0007](0007-use-clone-for-workbench-work.md); and the state volumes were consolidated by [0008](0008-single-state-volume.md). The isolation boundary (no VS Code Server/IPC, no host Docker socket) still holds.
 
 ## Context
 

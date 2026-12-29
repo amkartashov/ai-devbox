@@ -6,6 +6,36 @@ set -euo pipefail
 export HOME="${HOME:-/home/vscode}"
 DSH_HOME_DIR="${DSH_HOME:-${HOME}/.dsh}"
 export DSH_HOME="${DSH_HOME_DIR}"
+
+# Link home paths into the persisted state volume. The first
+# argument is the state type (file or dir), the second is the path name.
+link_state() {
+  local kind="$1"
+  local name="$2"
+  local target="/state/${name}"
+  local link="${HOME}/${name}"
+
+  case "${kind}" in
+    file)
+      mkdir -p "$(dirname "${target}")"
+      [ -e "${target}" ] || touch "${target}"
+      ;;
+    dir)
+      mkdir -p "${target}"
+      ;;
+    *)
+      echo "dsh: link_state expects 'file' or 'dir'" >&2
+      return 2
+      ;;
+  esac
+  mkdir -p "$(dirname "${link}")"
+  ln -sfT "${target}" "${link}"
+}
+
+link_state dir ".dsh"
+link_state file ".gitconfig"
+link_state dir ".local/share/containers"
+
 WEB_PORT="${DSH_WEB_PORT:-3080}"
 BIND_HOST="${DSH_BIND_HOST:-}"
 
