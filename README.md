@@ -7,7 +7,6 @@ Workbench for running **DeepSeek Harness** against local repositories via `--bin
 ## Table of Contents
 
 - [Why `ai-devbox`?](#why-ai-devbox)
-- [Repository Structure](#repository-structure)
 - [Prerequisites](#prerequisites)
 - [Quick Start](#quick-start)
   - [1. Clone and initialize workspace config](#1-clone-and-initialize-workspace-config)
@@ -35,48 +34,6 @@ Workbench for running **DeepSeek Harness** against local repositories via `--bin
 * **Zero pollution of target repositories:** Work on Java, Terraform, Rust, or any other project without adding `.devcontainer/` or agent config files to their Git trees.
 * **Live multi-repo workflow (WSL2):** Attach or detach projects on the fly using `mount --bind` without rebuilding the container.
 * **Persistent agent state:** Named Docker volumes preserve DeepSeek Harness settings, history, and authentication across container rebuilds.
-
----
-
-## Repository Structure
-
-```text
-ai-devbox/
-├── .devcontainer/
-│   ├── compose.yaml
-│   ├── devcontainer.json
-│   ├── Dockerfile
-│   └── dsh/
-│       ├── Dockerfile
-│       └── entrypoint.sh
-├── ai-sandbox/
-│   └── .keep
-├── docs/
-│   └── ai-memory/
-│       ├── INDEX.md
-│       ├── architecture.md
-│       ├── conventions.md
-│       ├── pitfalls.md
-│       └── decisions/
-│           ├── 0001-dsh-sidecar-isolation.md
-│           ├── 0002-rootless-podman-in-dsh.md
-│           ├── 0003-passwordless-sudo-in-dsh.md
-│           ├── 0004-remove-workbench-mount-from-dsh.md
-│           ├── 0005-dsh-sandbox-mount-under-home.md
-│           ├── 0006-same-sandbox-path-in-editor-and-dsh.md
-│           ├── 0007-use-clone-for-workbench-work.md
-│           └── 0008-single-state-volume.md
-├── scripts/
-│   ├── ai-repo.sh
-│   ├── ai-workspace.py
-│   └── devcontainer/
-│       ├── postStart.sh
-│       └── postAttach.sh
-├── AGENTS.md
-├── workspace.code-workspace.example
-├── .gitignore
-└── README.md
-```
 
 ---
 
