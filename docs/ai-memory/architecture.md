@@ -5,7 +5,7 @@
 `.devcontainer/compose.yaml` defines two services in the Dev Containers Compose project:
 
 - `editor` (`container_name: ai-devbox-editor`) — VS Code Server and the developer's terminal. Mounts the repo and sandbox, plus the `ai-devbox-vscode-server` volume.
-- `dsh` (`container_name: ai-devbox-dsh`) — DeepSeek Harness Web UI on port 3080. No VS Code Server, no IPC sockets, no sudo; `cap_drop: ALL` and `no-new-privileges`. Mounts the repo read-only, the sandbox read-write, and the `ai-devbox-dsh-home` volume.
+- `dsh` (`container_name: ai-devbox-dsh`) — DeepSeek Harness Web UI on port 3080. No VS Code Server, no IPC sockets, no sudo. Runs as `vscode`; rootless Podman requires Docker's default capabilities plus `SYS_ADMIN`, `seccomp=unconfined`, `/dev/fuse`, `/dev/net/tun`, and disabling `no-new-privileges`; other setuid helpers are stripped. Mounts the repo read-only, the sandbox read-write, and the `ai-devbox-dsh-home` and `ai-devbox-dsh-podman` volumes.
 
 `.devcontainer/devcontainer.json` selects `service: editor`, runs both services, forwards `dsh:3080` (auto-open once), and waits for the DSH port in `postStartCommand`.
 
@@ -17,6 +17,7 @@
 | `ai-sandbox/` | `/workspaces/ai-sandbox` (rw, `rslave`) | `/workspaces/ai-sandbox` (rw, `rslave`) |
 | VS Code state | volume `ai-devbox-vscode-server` → `/home/vscode/.vscode-server` | — |
 | DSH state | — | volume `ai-devbox-dsh-home` → `/home/vscode/.dsh` |
+| DSH Podman store | — | volume `ai-devbox-dsh-podman` → `/home/vscode/.local/share/containers` |
 
 Target repositories are bind-mounted by the host helper at `ai-devbox/ai-sandbox/<name>`, so they appear in both containers at `/workspaces/ai-sandbox/<name>`. The `rslave` propagation on `ai-sandbox` is what makes new binds visible without restarting containers.
 
@@ -29,12 +30,19 @@ Target repositories are bind-mounted by the host helper at `ai-devbox/ai-sandbox
 
 Workspace updates go through `scripts/ai-workspace.py` (Python 3 preferred) or an inline `jq` fallback. `AI_WORKSPACE_FILE` overrides the workspace file path.
 
+## Container builds inside `dsh`
+
+Rootless Podman is installed in the `dsh` image and runs as `vscode`; there is no Docker daemon or host socket. The image provides `/etc/subuid` and `/etc/subgid` entries for `vscode`, a runtime directory (`XDG_RUNTIME_DIR=/run/user/1000`), and a volume-backed image store at `/home/vscode/.local/share/containers`.
+
+The Compose service keeps Docker's default capabilities plus `SYS_ADMIN`, sets `seccomp=unconfined`, maps `/dev/fuse` and `/dev/net/tun`, removes `no-new-privileges`, and strips setuid from login/mount helpers except `newuidmap`, `newgidmap`, and `fusermount3`. Because `/proc/sys` is read-only in `dsh`, the image clears Podman's default sysctls (`/etc/containers/containers.conf.d/ai-devbox.conf`) and Compose sets `BUILDAH_ISOLATION=chroot` and `BUILDAH_FORMAT=docker` for builds. This is documented in [decisions/0002-rootless-podman-in-dsh.md](decisions/0002-rootless-podman-in-dsh.md); keep the exception narrow.
+
 ## Flows
 
 - **First run:** VS Code builds `editor` and `dsh` images, starts both services, and forwards port 3080.
 - **Attach:** host bind mount plus workspace entry; reload VS Code to add the folder; DSH sees it through `rslave` propagation.
+- **Container builds:** DSH runs `podman build`/`podman run` against paths under `/workspaces/ai-sandbox` or the read-only workbench repo; images live in the `ai-devbox-dsh-podman` volume (vfs storage driver; builds use chroot isolation by default).
 - **Working on the workbench:** the main checkout is read-only in DSH, so DSH edits an attached worktree and a human commits on the host.
-- **Security boundary:** DSH is intentionally outside the VS Code Server/IPC trust domain; see [decisions/0001-dsh-sidecar-isolation.md](decisions/0001-dsh-sidecar-isolation.md).
+- **Security boundary:** DSH is intentionally outside the VS Code Server/IPC trust domain; see [decisions/0001-dsh-sidecar-isolation.md](decisions/0001-dsh-sidecar-isolation.md) and [decisions/0002-rootless-podman-in-dsh.md](decisions/0002-rootless-podman-in-dsh.md).
 
 ## See also
 

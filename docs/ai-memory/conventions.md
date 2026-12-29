@@ -6,6 +6,7 @@
 - Target repo path: `/workspaces/ai-sandbox/<repo-name>`.
 - Services: `editor`, `dsh`. Containers: `ai-devbox-editor`, `ai-devbox-dsh`.
 - DSH home inside the container: `/home/vscode/.dsh`, backed by `ai-devbox-dsh-home`.
+- DSH Podman image store: `/home/vscode/.local/share/containers`, backed by `ai-devbox-dsh-podman`.
 - Helper functions: `ai-attach`, `ai-detach`, `dsh-open`, `dsh-logs`; they live in `scripts/ai-repo.sh` and are sourced from the host shell.
 - Keep `/workspaces/ai-sandbox` and `/workspaces/ai-devbox` distinct; do not mount either over the other.
 
@@ -14,6 +15,8 @@
 - Shell: bash, sourced file style; `AI_DEVBOX_DIR` anchors repo files. Helpers must be safe to source from a host shell and should not exit on success paths.
 - Python: standard library only (`scripts/ai-workspace.py`), atomic writes via `os.replace`, preserve file mode.
 - Prefer `python3`, fall back to `jq`; never require both.
+- Container tooling in `dsh` is rootless Podman; do not add a Docker daemon, `/var/run/docker.sock`, or `privileged: true`. Keep the capability/device exception in Compose to what Podman needs. Do not remove the sysctl drop-in or unmask `/proc`; builds default to chroot isolation to work within the read-only `/proc/sys`.
+- Examples and docs use `podman` and fully qualified images (`docker.io/...`) rather than `docker`.
 - Dockerfiles use BuildKit cache mounts for apt (and npm in `dsh`); remove `docker-clean` in its own layer so the caches persist.
 - Pin the DSH version with `ARG DSH_VERSION`.
 - Keep `# syntax=docker/dockerfile:1` at the top of the Dockerfiles.

@@ -12,14 +12,14 @@ This repository is `ai-devbox`, a workbench for running DeepSeek Harness (DSH) a
 
 - The main checkout is mounted read-only in the `dsh` container. When working from DSH, edit the attached worktree under `/workspaces/ai-sandbox/`; commits are done manually on the host (see README, "Working on `ai-devbox` with DSH").
 - Target repositories under `/workspaces/ai-sandbox/` are writable; this repository is not, from DSH.
-- Keep the security model in the README intact. The `dsh` service must not gain a VS Code Server, IPC sockets, privileged mode, or a writable mount of this repo. Do not add Claude Code, Cline, or other AI VS Code extensions.
+- Preserve the security boundaries in the README. The `dsh` service must not gain a VS Code Server, IPC sockets, `privileged: true`, or a host Docker socket. Rootless Podman deliberately needs `SYS_ADMIN`, Docker's default capabilities, `seccomp=unconfined`, `/dev/fuse`, and `/dev/net/tun`; keep that exception narrow. Do not add Claude Code, Cline, or other AI VS Code extensions.
 - Host helpers (`scripts/ai-repo.sh`, `scripts/ai-workspace.py`) and the mount layout in `.devcontainer/compose.yaml` must stay consistent with the paths in the README (`/workspaces/ai-devbox`, `/workspaces/ai-sandbox`).
 - `container_name` values are part of the interface: `scripts/ai-repo.sh` and the README commands reference `ai-devbox-dsh`; `editor` is `ai-devbox-editor`.
 - Use `local.code-workspace` for personal workspace configuration; never commit it.
 
 ## Checks
 
-Docker is not available inside the `dsh` container, so image builds cannot be tested there. Run what applies before handing off:
+Docker is not available inside the `dsh` container. Rootless `podman` is available there for testing target-repo image builds and running images; rebuilding the workbench's own dev container still happens from the host. `podman build` defaults to chroot isolation (`BUILDAH_ISOLATION=chroot`); use `--isolation=rootless --network=host` if you need the OCI runtime. Run what applies before handing off:
 
 ```bash
 bash -n scripts/ai-repo.sh scripts/devcontainer/postStart.sh scripts/devcontainer/postAttach.sh .devcontainer/dsh/entrypoint.sh

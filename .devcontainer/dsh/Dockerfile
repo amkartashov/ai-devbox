@@ -13,16 +13,30 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     && apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential \
+        buildah \
         ca-certificates \
+        catatonit \
         curl \
         fd-find \
+        fuse-overlayfs \
         git \
         jq \
+        podman \
         procps \
         python3 \
         ripgrep \
+        slirp4netns \
         tree \
+        uidmap \
     && ln -sf "$(command -v fdfind)" /usr/local/bin/fd
+
+# The dsh container's /proc/sys is read-only, so rootless Podman cannot set
+# default sysctls such as net.ipv4.ping_group_range when starting a container.
+# Keep /proc masked and disable those defaults instead of using
+# systempaths=unconfined.
+RUN install -d /etc/containers/containers.conf.d \
+    && printf '[containers]\ndefault_sysctls = []\n' \
+        > /etc/containers/containers.conf.d/ai-devbox.conf
 
 ARG DSH_VERSION=0.4.0-rc.1
 RUN --mount=type=cache,target=/root/.npm \
@@ -41,14 +55,32 @@ RUN if id -u node >/dev/null 2>&1; then \
         groupadd --gid 1000 vscode \
         && useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash vscode; \
     fi \
-    && mkdir -p /home/vscode/.dsh /workspaces/ai-devbox /workspaces/ai-sandbox \
-    && chown -R 1000:1000 /home/vscode /workspaces/ai-devbox /workspaces/ai-sandbox
+    && touch /etc/subuid /etc/subgid \
+    && sed -i -E '/^(node|vscode):/d' /etc/subuid /etc/subgid \
+    && printf 'vscode:100000:65536\n' >> /etc/subuid \
+    && printf 'vscode:100000:65536\n' >> /etc/subgid \
+    && mkdir -p \
+        /home/vscode/.dsh \
+        /home/vscode/.local/share/containers \
+        /run/user/1000 \
+        /workspaces/ai-devbox \
+        /workspaces/ai-sandbox \
+    && chown -R 1000:1000 /home/vscode /run/user/1000 /workspaces/ai-devbox /workspaces/ai-sandbox
+
+# Rootless Podman needs newuidmap/newgidmap and can use fusermount3. Drop
+# setuid from the other helpers so they cannot exercise the capability
+# bounding set now that no-new-privileges is off.
+RUN find / -xdev -perm -4000 -type f \
+        ! -name newuidmap ! -name newgidmap \
+        ! -name fusermount ! -name fusermount3 \
+        -exec chmod u-s {} +
 
 COPY entrypoint.sh /usr/local/bin/dsh-entrypoint
 RUN chmod 0755 /usr/local/bin/dsh-entrypoint
 
 USER vscode
 ENV HOME=/home/vscode
+ENV XDG_RUNTIME_DIR=/run/user/1000
 
 EXPOSE 3080
 

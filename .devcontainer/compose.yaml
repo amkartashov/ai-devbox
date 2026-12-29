@@ -30,12 +30,21 @@ services:
     environment:
       HOME: /home/vscode
       DSH_HOME: /home/vscode/.dsh
+      XDG_RUNTIME_DIR: /run/user/1000
+      # Buildah 1.28 hardcodes the ping_group_range sysctl for build network
+      # namespaces; chroot isolation avoids the read-only /proc/sys in dsh.
+      BUILDAH_ISOLATION: chroot
+      # Honor Dockerfile SHELL instructions instead of Buildah's OCI default.
+      BUILDAH_FORMAT: docker
     expose:
       - "3080"
     volumes:
       - type: volume
         source: ai-devbox-dsh-home
         target: /home/vscode/.dsh
+      - type: volume
+        source: ai-devbox-dsh-podman
+        target: /home/vscode/.local/share/containers
       - type: bind
         source: ..
         target: /workspaces/ai-devbox
@@ -45,13 +54,20 @@ services:
         target: /workspaces/ai-sandbox
         bind:
           propagation: rslave
-    cap_drop:
-      - ALL
+    # Rootless Podman needs user namespaces, FUSE, and user-mode networking.
+    # It runs as the unprivileged vscode user; no host Docker socket is exposed.
+    devices:
+      - /dev/fuse
+      - /dev/net/tun
+    cap_add:
+      - SYS_ADMIN
     security_opt:
-      - no-new-privileges:true
+      - seccomp=unconfined
 
 volumes:
   ai-devbox-vscode-server:
     name: ai-devbox-vscode-server
   ai-devbox-dsh-home:
     name: ai-devbox-dsh-home
+  ai-devbox-dsh-podman:
+    name: ai-devbox-dsh-podman

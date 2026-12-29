@@ -16,6 +16,7 @@ Workbench for running **DeepSeek Harness** against local repositories via `--bin
 - [Daily Usage (`scripts/ai-repo.sh`)](#daily-usage-scriptsai-reposh)
 - [Agent Setup](#agent-setup)
   - [DeepSeek Harness (`dsh`) — isolated sidecar](#deepseek-harness-dsh--isolated-sidecar)
+  - [Container builds (`podman`)](#container-builds-podman)
 - [Security model](#security-model)
 - [Sharing AI memory](#sharing-ai-memory)
 - [Working on `ai-devbox` with DSH](#working-on-ai-devbox-with-dsh)
@@ -29,7 +30,8 @@ Workbench for running **DeepSeek Harness** against local repositories via `--bin
 
 ## Why `ai-devbox`?
 
-* **Separate AI runtime:** DSH runs as the `dsh` service, a minimal container with no VS Code Server, no IPC sockets, and no sudo. It mounts the target repos and the `ai-devbox` repo itself read-only, so the agent can read the workbench but cannot modify host-side scripts such as `ai-attach`/`ai-detach`.
+* **Separate AI runtime:** DSH runs as the `dsh` service, an isolated container with no VS Code Server, no IPC sockets, and no sudo. It mounts the target repos and the `ai-devbox` repo itself read-only, so the agent can read the workbench but cannot modify host-side scripts such as `ai-attach`/`ai-detach`.
+* **Container builds without the host daemon:** rootless Podman in the `dsh` container can build project images and run containers without mounting `/var/run/docker.sock` or exposing the host Docker daemon.
 * **Scoped repo exposure:** The `dsh` container sees the `ai-devbox` repo read-only and the writable repositories mounted under `/workspaces/ai-sandbox/`; your host home directory, SSH keys, and unrelated repositories stay outside the containers.
 * **Zero pollution of target repositories:** Work on Java, Terraform, Rust, or any other project without adding `.devcontainer/` or agent config files to their Git trees.
 * **Live multi-repo workflow (WSL2):** Attach or detach projects on the fly using `mount --bind` without rebuilding the container.
@@ -57,7 +59,8 @@ ai-devbox/
 │       ├── conventions.md
 │       ├── pitfalls.md
 │       └── decisions/
-│           └── 0001-dsh-sidecar-isolation.md
+│           ├── 0001-dsh-sidecar-isolation.md
+│           └── 0002-rootless-podman-in-dsh.md
 ├── scripts/
 │   ├── ai-repo.sh
 │   ├── ai-workspace.py
@@ -153,7 +156,9 @@ When VS Code opens:
 
 ### DeepSeek Harness (`dsh`) — isolated sidecar
 
-DSH runs as the `dsh` service in the dev container Compose project. It has no VS Code Server or IPC sockets, has no sudo, drops all capabilities, and sets `no-new-privileges`. It mounts the `ai-devbox` repo **read-only**, `/workspaces/ai-sandbox/` read-write, and the `ai-devbox-dsh-home` volume.
+DSH runs as the `dsh` service in the dev container Compose project. It has no VS Code Server or IPC sockets, has no sudo, and runs as the unprivileged `vscode` user (uid 1000). It mounts the `ai-devbox` repo **read-only**, `/workspaces/ai-sandbox/` read-write, the `ai-devbox-dsh-home` volume, and the `ai-devbox-dsh-podman` image store.
+
+For rootless Podman, the service keeps Docker's default capabilities plus `SYS_ADMIN` in the bounding set, uses `seccomp=unconfined`, receives `/dev/fuse` and `/dev/net/tun`, and turns off `no-new-privileges` so `newuidmap`/`newgidmap` can run. The image removes setuid from the login and mount helpers; only the UID-mapping and FUSE helpers keep it. There is no `--privileged`, no host Docker socket, and no host PID/network namespace. See [Security model](#security-model).
 
 * **Start/stop:** It starts and stops with the dev container; VS Code forwards `dsh:3080` and opens `http://localhost:3080` once per session.
 * **Web UI:** configure your DeepSeek API key in **Settings → Models**. The key is stored in `~/.dsh/.credentials.yaml` in the `ai-devbox-dsh-home` volume. The launch URL is also written to `~/.dsh/web-url.txt` inside the container (`dsh-open` reads it).
@@ -164,13 +169,38 @@ DSH runs as the `dsh` service in the dev container Compose project. It has no VS
   docker exec -it ai-devbox-dsh dsh --profile headless "summarize this repo"
   ```
 
+### Container builds (`podman`)
+
+The `dsh` image includes rootless Podman, Buildah, `fuse-overlayfs`, `slirp4netns`, and `uidmap`, so the agent can build images and run containers without a Docker daemon. Images and build output live in the `ai-devbox-dsh-podman` volume.
+
+```bash
+podman info
+podman build -t my-app /workspaces/ai-sandbox/my-app
+podman run --rm my-app
+```
+
+* Build contexts under `/workspaces/ai-sandbox/` are visible to Podman at the same paths; the `ai-devbox` repo is visible read-only.
+* Use `podman` instead of `docker`: there is no Docker daemon, `/var/run/docker.sock`, or `docker` CLI. Docker-specific features such as `buildx` are unavailable.
+* Use fully qualified image names (for example `docker.io/library/alpine:3.20`) if short-name resolution prompts or fails.
+* Default container sysctls are cleared in the image (`/etc/containers/containers.conf.d/ai-devbox.conf`) because `/proc/sys` is read-only inside `dsh`; `podman run` works without extra flags.
+* `podman build` defaults to Buildah `chroot` isolation for the same reason (`BUILDAH_ISOLATION=chroot`), and to Docker image format (`BUILDAH_FORMAT=docker`) so Dockerfile `SHELL` instructions are honored. For the OCI runtime, use `podman build --isolation=rootless --network=host`.
+* Images use the `vfs` storage driver in this nested environment, so they consume more disk than they would under Docker's `overlay2`.
+* `/sys/fs/cgroup` is mounted read-only inside `dsh`, so cgroup limits may be unavailable. If a command fails on cgroup setup, try `--cgroups=disabled`.
+* Podman may print a harmless warning that `/` is not a shared mount.
+* The image store is persistent; clean it with `podman system prune -a` and `podman rmi` when needed.
+* Rootless Podman is not a VM: containers run in nested user namespaces with the same `/workspaces/ai-sandbox/` files and network access as the agent.
+
 ---
 
 ## Security model
 
 VS Code's remote/Dev Containers model is not a security boundary. The VS Code Server in the editor container can ask your desktop client to open files or URLs, open local terminals, and use forwarded credentials; the `vscode-*.sock` and `vscode-remote-containers-ipc-*.sock` sockets are part of that bridge. See [issue #11446](https://github.com/microsoft/vscode-remote-release/issues/11446) and [The Red Guild's research](https://blog.theredguild.org/leveraging-vscode-internals-to-escape-containers/).
 
-This repo removes DSH from that trust domain: the `dsh` service has no VS Code Server, IPC sockets, or host bridge. The `ai-devbox` repo is mounted read-only in the `dsh` container, so the agent cannot modify host-side scripts (`ai-attach`/`ai-detach`), `local.code-workspace`, or `.devcontainer/`. Target repositories mounted under `/workspaces/ai-sandbox/` remain read-write so the agent can do its work. The service still has network access (needed for model APIs); it is not a VM.
+This repo removes DSH from that trust domain: the `dsh` service has no VS Code Server, IPC sockets, or host bridge. The `ai-devbox` repo is mounted read-only in the `dsh` container, so the agent cannot modify host-side scripts (`ai-attach`/`ai-detach`), `local.code-workspace`, or `.devcontainer/`. Target repositories mounted under `/workspaces/ai-sandbox/` remain read-write so the agent can do its work.
+
+Container builds are a deliberate exception to the hardened `dsh` configuration. Rootless Podman requires user namespaces and mount operations that Docker's default seccomp profile blocks, so the service has `SYS_ADMIN` plus Docker's default capabilities in its bounding set, uses `seccomp=unconfined`, and receives `/dev/fuse` and `/dev/net/tun`. `no-new-privileges` is off so the setuid `newuidmap`/`newgidmap` helpers can run; the image strips setuid from `su`, `mount`, `umount`, `passwd`, and the other login helpers, retaining it only for UID mapping and `fusermount3`. It still runs as the unprivileged `vscode` user, does not use `privileged: true`, and has no host Docker socket or host PID/network namespace. Podman containers run in nested user namespaces and can reach the same `/workspaces/ai-sandbox/` files and network as the agent; treat the agent container as a build environment, not as a VM.
+
+The service still has network access (needed for model APIs), and the agent can pull and run images; it is not a VM.
 
 AI VS Code extensions such as Claude Code and Cline are deliberately not installed by this repo. If you install them, they execute inside the editor container and remain inside that host bridge's trust boundary; see the warning at the top of this README.
 
