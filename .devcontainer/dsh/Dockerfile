@@ -1,9 +1,16 @@
+# syntax=docker/dockerfile:1
+
 FROM node:24-bookworm-slim
 
 SHELL ["/bin/bash", "-o", "pipefail", "-c"]
 
-RUN apt-get update \
-    && export DEBIAN_FRONTEND=noninteractive \
+# Keep the apt cache mounts effective across builds.
+RUN rm -f /etc/apt/apt.conf.d/docker-clean
+
+RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    export DEBIAN_FRONTEND=noninteractive \
+    && apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential \
         ca-certificates \
@@ -15,16 +22,15 @@ RUN apt-get update \
         python3 \
         ripgrep \
         tree \
-    && ln -sf "$(command -v fdfind)" /usr/local/bin/fd \
-    && rm -rf /var/lib/apt/lists/*
+    && ln -sf "$(command -v fdfind)" /usr/local/bin/fd
 
 ARG DSH_VERSION=0.4.0-rc.1
-RUN export DEBIAN_FRONTEND=noninteractive \
+RUN --mount=type=cache,target=/root/.npm \
+    --mount=type=cache,target=/var/cache/apt,sharing=locked \
+    --mount=type=cache,target=/var/lib/apt,sharing=locked \
+    export DEBIAN_FRONTEND=noninteractive \
     && npm install -g "@deepseek-ai/dsh@${DSH_VERSION}" \
-    && npm cache clean --force \
-    && apt-get purge -y --auto-remove build-essential \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/* /root/.npm
+    && apt-get purge -y --auto-remove build-essential
 
 # Keep uid/gid 1000 and the same home path as the VS Code container so the
 # existing ai-devbox-dsh-home volume and the target-repo bind mounts work.
