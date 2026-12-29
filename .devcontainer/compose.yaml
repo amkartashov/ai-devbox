@@ -11,6 +11,11 @@ services:
         target: /workspaces/ai-devbox
         bind:
           propagation: rslave
+      - type: bind
+        source: ../ai-sandbox
+        target: /workspaces/ai-sandbox
+        bind:
+          propagation: rslave
       - type: volume
         source: ai-devbox-vscode-server
         target: /home/vscode/.vscode-server
@@ -37,7 +42,7 @@ services:
         target: /workspaces/ai-devbox
       - type: bind
         source: ../ai-sandbox
-        target: /workspaces/ai-devbox/ai-sandbox
+        target: /workspaces/ai-sandbox
         bind:
           propagation: rslave
     cap_drop:

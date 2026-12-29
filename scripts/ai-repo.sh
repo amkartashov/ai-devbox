@@ -1,5 +1,72 @@
 AI_DEVBOX_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 DSH_CONTAINER="ai-devbox-dsh"
+AI_WORKSPACE_FILE="${AI_WORKSPACE_FILE:-$AI_DEVBOX_DIR/local.code-workspace}"
+AI_WORKSPACE_SANDBOX="/workspaces/ai-sandbox"
+
+_ai_workspace_update() {
+  local action="$1"
+  local name="$2"
+  local path="$AI_WORKSPACE_SANDBOX/$name"
+  local file="$AI_WORKSPACE_FILE"
+
+  if [ ! -f "$file" ]; then
+    echo "Workspace file not found: $file (skipping workspace update)." >&2
+    return 0
+  fi
+
+  if command -v python3 >/dev/null 2>&1; then
+    python3 "$AI_DEVBOX_DIR/scripts/ai-workspace.py" \
+      "$file" "$action" "$name" "$path"
+    return $?
+  fi
+
+  if command -v jq >/dev/null 2>&1; then
+    local tmp
+    tmp="$(mktemp "${file}.XXXXXX")" || return 1
+    case "$action" in
+      add)
+        if ! jq --arg name "$name" --arg path "$path" '
+          .folders = (
+            (.folders // [])
+            | if any(.[]; type == "object" and .path == $path)
+              then .
+              else . + [{"name": $name, "path": $path}]
+              end
+          )
+        ' "$file" > "$tmp"; then
+          rm -f "$tmp"
+          return 1
+        fi
+        ;;
+      remove)
+        if ! jq --arg path "$path" '
+          .folders = (
+            (.folders // [])
+            | map(select((type != "object") or (.path != $path)))
+          )
+        ' "$file" > "$tmp"; then
+          rm -f "$tmp"
+          return 1
+        fi
+        ;;
+      *)
+        rm -f "$tmp"
+        return 2
+        ;;
+    esac
+    if cmp -s "$file" "$tmp"; then
+      rm -f "$tmp"
+    else
+      chmod --reference="$file" "$tmp" 2>/dev/null || true
+      mv "$tmp" "$file"
+      echo "Updated $(basename "$file"): ${action} ${name} (reload VS Code to apply)."
+    fi
+    return 0
+  fi
+
+  echo "Skipping workspace update: install python3 or jq on the host." >&2
+  return 0
+}
 
 ai-attach() {
   if [ $# -lt 1 ]; then
@@ -17,9 +84,13 @@ ai-attach() {
   if mountpoint -q "$target"; then
     echo "Already mounted: $name"
   else
-    sudo mount --bind "$src" "$target"
+    if ! sudo mount --bind "$src" "$target"; then
+      echo "Failed to mount $src -> $target" >&2
+      return 1
+    fi
     echo "Mounted $src -> $target"
   fi
+  _ai_workspace_update add "$name" || true
 }
 
 ai-detach() {
@@ -30,11 +101,16 @@ ai-detach() {
   local name="$(basename "$1")"
   local target="$AI_DEVBOX_DIR/ai-sandbox/$name"
   if mountpoint -q "$target"; then
-    sudo umount "$target" && rmdir "$target"
+    if ! sudo umount "$target"; then
+      echo "Failed to unmount $target" >&2
+      return 1
+    fi
+    rmdir "$target"
     echo "Detached $name"
   else
     echo "Not mounted: $target"
   fi
+  _ai_workspace_update remove "$name" || true
 }
 
 dsh-open() {

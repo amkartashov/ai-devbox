@@ -35,8 +35,8 @@ RUN if id -u node >/dev/null 2>&1; then \
         groupadd --gid 1000 vscode \
         && useradd --uid 1000 --gid 1000 --create-home --shell /bin/bash vscode; \
     fi \
-    && mkdir -p /home/vscode/.dsh /workspaces/ai-devbox/ai-sandbox \
-    && chown -R 1000:1000 /home/vscode /workspaces/ai-devbox
+    && mkdir -p /home/vscode/.dsh /workspaces/ai-devbox /workspaces/ai-sandbox \
+    && chown -R 1000:1000 /home/vscode /workspaces/ai-devbox /workspaces/ai-sandbox
 
 COPY entrypoint.sh /usr/local/bin/dsh-entrypoint
 RUN chmod 0755 /usr/local/bin/dsh-entrypoint
