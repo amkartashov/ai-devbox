@@ -1,5 +1,6 @@
 services:
   editor:
+    container_name: ai-devbox-editor
     build:
       context: .
       dockerfile: Dockerfile
