@@ -1,0 +1,29 @@
+# Agent Instructions
+
+This repository is `ai-devbox`, a workbench for running DeepSeek Harness (DSH) against local repositories. Read [docs/ai-memory/INDEX.md](docs/ai-memory/INDEX.md) before changing code or documentation.
+
+## Shared memory
+
+- Curated project knowledge lives in `docs/ai-memory/`. Treat it as reviewed documentation: read what is relevant, and update it when a change alters architecture, conventions, or known pitfalls.
+- Never put credentials, API keys, session transcripts, or raw tool output in `docs/ai-memory/` or anywhere else in the repo. DSH runtime state lives in the `ai-devbox-dsh-home` volume, outside Git.
+- Propose memory updates alongside the code change they describe. Do not silently rewrite unrelated memory.
+
+## Working rules
+
+- The main checkout is mounted read-only in the `dsh` container. When working from DSH, edit the attached worktree under `/workspaces/ai-sandbox/`; commits are done manually on the host (see README, "Working on `ai-devbox` with DSH").
+- Target repositories under `/workspaces/ai-sandbox/` are writable; this repository is not, from DSH.
+- Keep the security model in the README intact. The `dsh` service must not gain a VS Code Server, IPC sockets, privileged mode, or a writable mount of this repo. Do not add Claude Code, Cline, or other AI VS Code extensions.
+- Host helpers (`scripts/ai-repo.sh`, `scripts/ai-workspace.py`) and the mount layout in `.devcontainer/compose.yaml` must stay consistent with the paths in the README (`/workspaces/ai-devbox`, `/workspaces/ai-sandbox`).
+- `container_name` values are part of the interface: `scripts/ai-repo.sh` and the README commands reference `ai-devbox-dsh`; `editor` is `ai-devbox-editor`.
+- Use `local.code-workspace` for personal workspace configuration; never commit it.
+
+## Checks
+
+Docker is not available inside the `dsh` container, so image builds cannot be tested there. Run what applies before handing off:
+
+```bash
+bash -n scripts/ai-repo.sh scripts/devcontainer/postStart.sh scripts/devcontainer/postAttach.sh .devcontainer/dsh/entrypoint.sh
+python3 -c 'import ast, pathlib; ast.parse(pathlib.Path("scripts/ai-workspace.py").read_text())'
+```
+
+Validate YAML/JSON for the `.devcontainer/` files, and keep the README table of contents in sync with its headings.

@@ -17,6 +17,7 @@ Workbench for running **DeepSeek Harness** against local repositories via `--bin
 - [Agent Setup](#agent-setup)
   - [DeepSeek Harness (`dsh`) — isolated sidecar](#deepseek-harness-dsh--isolated-sidecar)
 - [Security model](#security-model)
+- [Sharing AI memory](#sharing-ai-memory)
 - [Working on `ai-devbox` with DSH](#working-on-ai-devbox-with-dsh)
   - [Create and attach the AI worktree (on the host)](#create-and-attach-the-ai-worktree-on-the-host)
   - [Edit with DSH](#edit-with-dsh)
@@ -49,12 +50,21 @@ ai-devbox/
 │       └── entrypoint.sh
 ├── ai-sandbox/
 │   └── .keep
+├── docs/
+│   └── ai-memory/
+│       ├── INDEX.md
+│       ├── architecture.md
+│       ├── conventions.md
+│       ├── pitfalls.md
+│       └── decisions/
+│           └── 0001-dsh-sidecar-isolation.md
 ├── scripts/
 │   ├── ai-repo.sh
 │   ├── ai-workspace.py
 │   └── devcontainer/
 │       ├── postStart.sh
 │       └── postAttach.sh
+├── AGENTS.md
 ├── workspace.code-workspace.example
 ├── .gitignore
 └── README.md
@@ -163,6 +173,17 @@ VS Code's remote/Dev Containers model is not a security boundary. The VS Code Se
 This repo removes DSH from that trust domain: the `dsh` service has no VS Code Server, IPC sockets, or host bridge. The `ai-devbox` repo is mounted read-only in the `dsh` container, so the agent cannot modify host-side scripts (`ai-attach`/`ai-detach`), `local.code-workspace`, or `.devcontainer/`. Target repositories mounted under `/workspaces/ai-sandbox/` remain read-write so the agent can do its work. The service still has network access (needed for model APIs); it is not a VM.
 
 AI VS Code extensions such as Claude Code and Cline are deliberately not installed by this repo. If you install them, they execute inside the editor container and remain inside that host bridge's trust boundary; see the warning at the top of this README.
+
+---
+
+## Sharing AI memory
+
+Team knowledge lives in the repository, not in DSH's volume:
+
+* `AGENTS.md` — project instructions loaded automatically by DSH for agents working in this repository.
+* `docs/ai-memory/` — curated, reviewed project memory (`INDEX.md`, `architecture.md`, `conventions.md`, `pitfalls.md`, `decisions/`).
+
+Keep `ai-devbox-dsh-home` (`~/.dsh`) private: it holds sessions, caches, and `.credentials.yaml` and is not designed for sharing. Share reviewed documentation and handoff notes via Git or your issue tracker instead. See [docs/ai-memory/INDEX.md](docs/ai-memory/INDEX.md) for what belongs in memory and how to update it.
 
 ---
 
