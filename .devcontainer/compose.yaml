@@ -9,8 +9,6 @@ services:
       - type: bind
         source: ..
         target: /workspaces/ai-devbox
-        bind:
-          propagation: rslave
       - type: bind
         source: ../ai-sandbox
         target: /workspaces/ai-sandbox
