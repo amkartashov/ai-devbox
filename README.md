@@ -4,6 +4,28 @@ Workbench for running **DeepSeek Harness** against local repositories via `--bin
 
 > **Warning:** Do not install or run Claude Code, Cline, or other AI coding extensions in the `editor` container if you rely on host isolation. They execute inside that container's extension host with shell access and can use VS Code's host bridge to act on your host machine; VS Code's Dev Containers/Remote model is not a host-isolation boundary. AI VS Code extensions are deliberately not installed by this setup; if you previously installed them, uninstall them from VS Code. Use the isolated `dsh` sidecar instead. See [microsoft/vscode-remote-release#11446](https://github.com/microsoft/vscode-remote-release/issues/11446), [The Red Guild's research](https://blog.theredguild.org/leveraging-vscode-internals-to-escape-containers/), and [Daniel Demmel's write-up](https://www.danieldemmel.me/blog/coding-agents-in-secured-vscode-dev-containers).
 
+## Table of Contents
+
+- [Why `ai-devbox`?](#why-ai-devbox)
+- [Repository Structure](#repository-structure)
+- [Prerequisites](#prerequisites)
+- [Quick Start](#quick-start)
+  - [1. Clone and initialize workspace config](#1-clone-and-initialize-workspace-config)
+  - [2. Configure host helper functions](#2-configure-host-helper-functions)
+  - [3. Attach a target repository and open the dev container](#3-attach-a-target-repository-and-open-the-dev-container)
+- [Daily Usage (`scripts/ai-repo.sh`)](#daily-usage-scriptsai-reposh)
+- [Agent Setup](#agent-setup)
+  - [DeepSeek Harness (`dsh`) — isolated sidecar](#deepseek-harness-dsh--isolated-sidecar)
+- [Security model](#security-model)
+- [Working on `ai-devbox` with DSH](#working-on-ai-devbox-with-dsh)
+  - [Create and attach the AI worktree (on the host)](#create-and-attach-the-ai-worktree-on-the-host)
+  - [Edit with DSH](#edit-with-dsh)
+  - [Commit on the host](#commit-on-the-host)
+  - [Sync into the main worktree](#sync-into-the-main-worktree)
+  - [Clean up](#clean-up)
+
+---
+
 ## Why `ai-devbox`?
 
 * **Separate AI runtime:** DSH runs as the `dsh` service, a minimal container with no VS Code Server, no IPC sockets, and no sudo. It mounts the target repos and the `ai-devbox` repo itself read-only, so the agent can read the workbench but cannot modify host-side scripts such as `ai-attach`/`ai-detach`.
@@ -141,3 +163,77 @@ VS Code's remote/Dev Containers model is not a security boundary. The VS Code Se
 This repo removes DSH from that trust domain: the `dsh` service has no VS Code Server, IPC sockets, or host bridge. The `ai-devbox` repo is mounted read-only in the `dsh` container, so the agent cannot modify host-side scripts (`ai-attach`/`ai-detach`), `local.code-workspace`, or `.devcontainer/`. Target repositories mounted under `/workspaces/ai-sandbox/` remain read-write so the agent can do its work. The service still has network access (needed for model APIs); it is not a VM.
 
 AI VS Code extensions such as Claude Code and Cline are deliberately not installed by this repo. If you install them, they execute inside the editor container and remain inside that host bridge's trust boundary; see the warning at the top of this README.
+
+---
+
+## Working on `ai-devbox` with DSH
+
+The main `ai-devbox` checkout (`~/ai-devbox`) is mounted read-only in the `dsh` container, so the agent cannot modify host-side helpers such as `ai-attach`/`ai-detach`. To let DSH work on the workbench itself, attach a separate git worktree and let the agent edit that copy. Commits are done manually on the host.
+
+### Create and attach the AI worktree (on the host)
+
+```bash
+cd ~/ai-devbox
+git worktree add -b dsh-work ~/ai-devbox-work main
+ai-attach ~/ai-devbox-work
+```
+
+`ai-attach` mounts it at `/workspaces/ai-sandbox/ai-devbox-work` and adds it to `local.code-workspace`; reload VS Code if it is open. The original checkout (`~/ai-devbox`, `main`) remains read-only in DSH.
+
+### Edit with DSH
+
+Work in `/workspaces/ai-sandbox/ai-devbox-work`. The agent can edit files there but cannot commit: the worktree's `.git` points to the main repository's git directory on the host, which is not mounted in the container, and the main repo is read-only.
+
+### Commit on the host
+
+```bash
+cd ~/ai-devbox-work
+git status
+git diff
+git add -A
+git commit -m "Describe the change"
+```
+
+If the worktree was created without `-b` and is on a detached HEAD, create a branch before committing:
+
+```bash
+git switch -c dsh-work
+```
+
+### Sync into the main worktree
+
+Fast-forward when `main` has not moved:
+
+```bash
+cd ~/ai-devbox
+git switch main
+git merge --ff-only dsh-work
+```
+
+If `main` has moved, rebase the AI branch first (or do a normal merge):
+
+```bash
+cd ~/ai-devbox-work
+git rebase main
+cd ~/ai-devbox
+git merge --ff-only dsh-work
+```
+
+To sync a single commit instead:
+
+```bash
+cd ~/ai-devbox
+git cherry-pick <commit>
+```
+
+### Clean up
+
+After syncing:
+
+```bash
+ai-detach ai-devbox-work
+git worktree remove ~/ai-devbox-work
+git branch -d dsh-work
+```
+
+If the worktree has untracked files, remove them first; `git worktree remove` refuses to delete a dirty worktree.
