@@ -1,16 +1,20 @@
 {
   "name": "AI Devbox (DeepSeek)",
-  "build": {
-    "dockerfile": "Dockerfile"
-  },
-  "remoteUser": "vscode",
-  "workspaceFolder": "/workspaces/ai-devbox",
-  "workspaceMount": "source=${localWorkspaceFolder},target=/workspaces/ai-devbox,type=bind,bind-propagation=rslave",
-  "mounts": [
-    "source=ai-devbox-claude-state,target=/home/vscode/.claude,type=volume",
-    "source=ai-devbox-cline-home,target=/home/vscode/.cline,type=volume",
-    "source=ai-devbox-vscode-server,target=/home/vscode/.vscode-server,type=volume"
+  "dockerComposeFile": "compose.yaml",
+  "service": "editor",
+  "runServices": [
+    "editor",
+    "dsh"
   ],
+  "workspaceFolder": "/workspaces/ai-devbox",
+  "remoteUser": "vscode",
+  "shutdownAction": "stopCompose",
+  "overrideCommand": false,
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "24"
+    }
+  },
   "containerEnv": {
     "ANTHROPIC_BASE_URL": "https://api.deepseek.com/anthropic",
     // ANTHROPIC_AUTH_TOKEN is set via claudeCode.environmentVariables in Remote Settings (see README)
@@ -21,7 +25,19 @@
     "ANTHROPIC_DEFAULT_HAIKU_MODEL": "deepseek-flash",
     "CLAUDE_CODE_SUBAGENT_MODEL": "deepseek-flash"
   },
-  "postCreateCommand": "bash /workspaces/ai-devbox/scripts/install-extensions.sh",
+  "postStartCommand": "bash /workspaces/ai-devbox/scripts/devcontainer/postStart.sh",
+  "postAttachCommand": "bash /workspaces/ai-devbox/scripts/devcontainer/postAttach.sh",
+  // dsh is a sidecar in compose.yaml and gets no VS Code Server; only its web port is forwarded.
+  "forwardPorts": [
+    "dsh:3080"
+  ],
+  "portsAttributes": {
+    "dsh:3080": {
+      "label": "DeepSeek Harness Web UI",
+      "onAutoForward": "openBrowserOnce",
+      "requireLocalPort": true
+    }
+  },
   "customizations": {
     "vscode": {
       "settings": {

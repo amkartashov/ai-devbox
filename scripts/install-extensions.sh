@@ -1,5 +1,45 @@
 #!/usr/bin/env bash
+# Installs the extensions from Open VSX. Invoked by postAttach.sh.
 set -euo pipefail
+
+# The VS Code remote CLI normally works only from a VS Code terminal: it needs
+# the server's IPC hook and its own remote-cli directory on PATH. Lifecycle
+# shells have neither, so recover both from the running VS Code server.
+if [ -z "${VSCODE_IPC_HOOK_CLI:-}" ] || [ ! -S "${VSCODE_IPC_HOOK_CLI}" ]; then
+  for _ in $(seq 1 10); do
+    for envfile in /proc/[0-9]*/environ; do
+      sock="$(tr '\0' '\n' 2>/dev/null < "${envfile}" | sed -n 's/^VSCODE_IPC_HOOK_CLI=//p')" || sock=""
+      if [ -n "${sock}" ] && [ -S "${sock}" ]; then
+        export VSCODE_IPC_HOOK_CLI="${sock}"
+        break
+      fi
+    done
+    if [ -n "${VSCODE_IPC_HOOK_CLI:-}" ] && [ -S "${VSCODE_IPC_HOOK_CLI}" ]; then
+      break
+    fi
+    sleep 1
+  done
+fi
+
+if [ -z "${VSCODE_IPC_HOOK_CLI:-}" ] || [ ! -S "${VSCODE_IPC_HOOK_CLI}" ]; then
+  echo "Could not find a running VS Code IPC hook; cannot install extensions." >&2
+  exit 1
+fi
+
+CODE_BIN=""
+for server_link in "${HOME}"/.vscode-server/bin/*; do
+  [ -e "${server_link}" ] || continue
+  server_dir="$(readlink -f "${server_link}")"
+  if [ -x "${server_dir}/bin/remote-cli/code" ]; then
+    CODE_BIN="${server_dir}/bin/remote-cli/code"
+    break
+  fi
+done
+
+if [ -z "${CODE_BIN}" ]; then
+  echo "Could not find the VS Code remote CLI; cannot install extensions." >&2
+  exit 1
+fi
 
 TMP_VSIX=""
 cleanup() {
@@ -16,7 +56,7 @@ install_from_openvsx() {
   local name="${ext_id#*.}"
 
   local installed
-  installed="$(code --list-extensions)"
+  installed="$("${CODE_BIN}" --list-extensions)"
   if grep -qi "^${ext_id}$" <<< "$installed"; then
     echo "Extension already installed: ${ext_id}"
     return 0
@@ -43,7 +83,7 @@ install_from_openvsx() {
     echo "Downloaded VSIX is empty: ${ext_id}" >&2
     return 1
   fi
-  code --install-extension "$TMP_VSIX" --force
+  "${CODE_BIN}" --install-extension "$TMP_VSIX" --force
   rm -f "$TMP_VSIX"
   TMP_VSIX=""
 }

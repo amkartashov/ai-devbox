@@ -1,0 +1,62 @@
+services:
+  editor:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    init: true
+    command: ["sleep", "infinity"]
+    volumes:
+      - type: bind
+        source: ..
+        target: /workspaces/ai-devbox
+        bind:
+          propagation: rslave
+      - type: volume
+        source: ai-devbox-claude-state
+        target: /home/vscode/.claude
+      - type: volume
+        source: ai-devbox-cline-home
+        target: /home/vscode/.cline
+      - type: volume
+        source: ai-devbox-vscode-server
+        target: /home/vscode/.vscode-server
+
+  dsh:
+    build:
+      context: dsh
+      dockerfile: Dockerfile
+    container_name: ai-devbox-dsh
+    restart: unless-stopped
+    init: true
+    working_dir: /workspaces/ai-devbox
+    environment:
+      HOME: /home/vscode
+      DSH_HOME: /home/vscode/.dsh
+    expose:
+      - "3080"
+    volumes:
+      - type: volume
+        source: ai-devbox-dsh-home
+        target: /home/vscode/.dsh
+      - type: bind
+        source: ..
+        target: /workspaces/ai-devbox
+      - type: bind
+        source: ../ai-sandbox
+        target: /workspaces/ai-devbox/ai-sandbox
+        bind:
+          propagation: rslave
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  ai-devbox-claude-state:
+    name: ai-devbox-claude-state
+  ai-devbox-cline-home:
+    name: ai-devbox-cline-home
+  ai-devbox-vscode-server:
+    name: ai-devbox-vscode-server
+  ai-devbox-dsh-home:
+    name: ai-devbox-dsh-home

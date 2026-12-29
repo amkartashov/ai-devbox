@@ -1,4 +1,5 @@
 AI_DEVBOX_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DSH_CONTAINER="ai-devbox-dsh"
 
 ai-attach() {
   if [ $# -lt 1 ]; then
@@ -34,4 +35,30 @@ ai-detach() {
   else
     echo "Not mounted: $target"
   fi
+}
+
+dsh-open() {
+  local url="${1:-}"
+  if [ -z "$url" ]; then
+    if ! docker exec "$DSH_CONTAINER" true 2>/dev/null; then
+      echo "DSH container ($DSH_CONTAINER) is not running. Reopen the dev container first." >&2
+      return 1
+    fi
+    url="$(docker exec "$DSH_CONTAINER" cat /home/vscode/.dsh/web-url.txt 2>/dev/null | head -n 1 || true)"
+  fi
+  url="${url:-http://localhost:3080/}"
+  if command -v wslview >/dev/null 2>&1; then
+    wslview "$url" >/dev/null 2>&1 && return 0
+  fi
+  if [ -n "${WSL_DISTRO_NAME:-}" ] && command -v cmd.exe >/dev/null 2>&1; then
+    cmd.exe /c start "" "$url" >/dev/null 2>&1 && return 0
+  fi
+  if command -v xdg-open >/dev/null 2>&1; then
+    xdg-open "$url" >/dev/null 2>&1 && return 0
+  fi
+  printf 'Open this URL in your browser: %s\n' "$url"
+}
+
+dsh-logs() {
+  docker logs -f --tail=100 "$DSH_CONTAINER"
 }
